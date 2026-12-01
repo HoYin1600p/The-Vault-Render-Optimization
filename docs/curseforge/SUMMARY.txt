@@ -1,1 +1,1 @@
-Client-side Vault Hunters performance: optional GPU entity, item and particle rendering with an in-game benchmark, a settings screen, faster Create, chunks, particles and storage displays.
+Client-side Vault Hunters performance & VRAM stability: Vault HUD batching, Embeddium/Oculus terrain & shadow caches, Flywheel/DH GPU leak fixes, opt-in GPU rendering with benchmark, and settings screen.

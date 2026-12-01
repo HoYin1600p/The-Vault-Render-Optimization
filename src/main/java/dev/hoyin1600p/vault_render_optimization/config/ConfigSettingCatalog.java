@@ -23,6 +23,7 @@ public final class ConfigSettingCatalog {
         CHUNKS("chunks"),
         ENTITIES("entities"),
         INTERFACE("interface"),
+        VAULT("vault"),
         COMPAT("compat"),
         IMMEDIATELY_FAST("immediatelyfast"),
         UPDATES("updates"),
@@ -91,8 +92,10 @@ public final class ConfigSettingCatalog {
      * culling is not an experiment but a deliberate trade: it shortens the sideways draw distance.
      */
     public static final Set<String> EXPERIMENTAL_EXCLUSIONS = Set.of(ConfigKeys.HORIZONTAL_ENABLED,
+            ConfigKeys.DISTANT_HORIZONS_MUTABLE_BUFFER_UPLOAD,
             ConfigKeys.GPU_ENTITY_MODELS, ConfigKeys.GPU_ITEMS, ConfigKeys.GPU_PARTICLES,
-            ConfigKeys.GPU_ENTITY_MODELS_WITH_SHADERS, ConfigKeys.GPU_PARTICLES_WITH_SHADERS);
+            ConfigKeys.GPU_ENTITY_MODELS_WITH_SHADERS, ConfigKeys.GPU_PARTICLES_WITH_SHADERS,
+            ConfigKeys.GPU_STATIC_ARMOR_VBOS, ConfigKeys.GPU_STATIC_GECKOLIB_VBOS);
 
     private static final List<Setting> SETTINGS = build();
 
@@ -116,8 +119,13 @@ public final class ConfigSettingCatalog {
         toml(settings, Category.GPU, ConfigKeys.GPU_ITEMS, ConfigSections.RENDER_FAST_PATHS, false);
         toml(settings, Category.GPU, ConfigKeys.GPU_ENTITY_MODELS_WITH_SHADERS, ConfigSections.RENDER_FAST_PATHS, false);
         toml(settings, Category.GPU, ConfigKeys.GPU_PARTICLES_WITH_SHADERS, ConfigSections.RENDER_FAST_PATHS, false);
+        toml(settings, Category.GPU, ConfigKeys.GPU_STATIC_ARMOR_VBOS, ConfigSections.RENDER_FAST_PATHS, false);
+        toml(settings, Category.GPU, ConfigKeys.GPU_STATIC_GECKOLIB_VBOS, ConfigSections.RENDER_FAST_PATHS, false);
 
         // Chunks & terrain.
+        toml(settings, Category.CHUNKS, ConfigKeys.TERRAIN_DRAW_BATCH_CACHE, ConfigSections.CHUNK_UPDATES, false);
+        toml(settings, Category.CHUNKS, ConfigKeys.SHADOW_CHUNK_GRAPH_CACHE, ConfigSections.CHUNK_UPDATES, false);
+        toml(settings, Category.CHUNKS, ConfigKeys.SHADOW_CHUNK_GRAPH_REFRESH_TICKS, ConfigSections.CHUNK_UPDATES, false);
         toml(settings, Category.CHUNKS, "defer_updates", ConfigSections.CHUNK_UPDATES, false);
         toml(settings, Category.CHUNKS, "index_only_sorting", ConfigSections.CHUNK_UPDATES, false);
         toml(settings, Category.CHUNKS, "sort_geometry_cache", ConfigSections.CHUNK_UPDATES, false);
@@ -143,6 +151,8 @@ public final class ConfigSettingCatalog {
         toml(settings, Category.ENTITIES, ConfigKeys.SOUND_CHANNEL_CULLING, ConfigSections.RENDER_FAST_PATHS, false);
         toml(settings, Category.ENTITIES, "entity_renderer_cache", ConfigSections.RENDERER_LOOKUP_CACHES, false);
         toml(settings, Category.ENTITIES, "block_entity_renderer_cache", ConfigSections.RENDERER_LOOKUP_CACHES, false);
+        toml(settings, Category.ENTITIES, ConfigKeys.BLOCK_ENTITY_RENDER_BOUNDS_CACHE, ConfigSections.RENDER_FAST_PATHS, false);
+        toml(settings, Category.ENTITIES, ConfigKeys.ENTITY_PASSENGER_FAST_PATH, ConfigSections.RENDER_FAST_PATHS, false);
 
         // Interface & HUD.
         settings.add(new Setting(ConfigKeys.HUD_TEXT_GEOMETRY, Category.INTERFACE, Storage.CLIENT_TOML,
@@ -153,8 +163,15 @@ public final class ConfigSettingCatalog {
         toml(settings, Category.INTERFACE, ConfigKeys.SKY_ANGLE_CACHING, ConfigSections.RENDER_FAST_PATHS, false);
         toml(settings, Category.INTERFACE, "skip_inactive_tutorial", ConfigSections.CLIENT_TICK_FAST_PATHS, false);
 
-        // Mod compatibility: Farsight, Fastload, Create, Sophisticated Storage, ModernFix, Embeddium.
+        // Vault Hunters.
+        toml(settings, Category.VAULT, ConfigKeys.VAULT_HUD_BATCHING, ConfigSections.VAULT_HUNTERS, false);
+        toml(settings, Category.VAULT, ConfigKeys.VAULT_HUD_DATA_CACHES, ConfigSections.VAULT_HUNTERS, false);
+        toml(settings, Category.VAULT, ConfigKeys.VAULT_BLOCK_ENTITY_CACHES, ConfigSections.VAULT_HUNTERS, false);
+
+        // Mod compatibility: Farsight, Distant Horizons, Fastload, Create, Sophisticated Storage, ModernFix, Embeddium.
         toml(settings, Category.COMPAT, "farsight_chunk_bound", ConfigSections.CHUNK_UPDATES, false);
+        toml(settings, Category.COMPAT, ConfigKeys.DISTANT_HORIZONS_UNLOAD_CLEANUP, ConfigSections.CHUNK_UPDATES, false);
+        toml(settings, Category.COMPAT, ConfigKeys.DISTANT_HORIZONS_MUTABLE_BUFFER_UPLOAD, ConfigSections.CHUNK_UPDATES, false);
         toml(settings, Category.COMPAT, ConfigKeys.FASTLOAD_FRUSTUM_BYPASS, ConfigSections.RENDER_FAST_PATHS, false);
         toml(settings, Category.COMPAT, "create_skip_empty_contraption_buffer_flush",
                 List.of(ConfigSections.CREATE_RENDERING, "skip_empty_contraption_buffer_flush"), false);
@@ -177,6 +194,10 @@ public final class ConfigSettingCatalog {
         settings.add(new Setting("create_flywheel_shader_compat", Category.COMPAT, Storage.CLIENT_TOML,
                 List.of(ConfigSections.CREATE_RENDERING, "flywheel_shader_compat"), false,
                 value -> ClientOptimizationConfig.setCreateFlywheelShaderCompat((Boolean) value)));
+        toml(settings, Category.COMPAT, "create_flywheel_gpu_leak_fixes",
+                List.of(ConfigSections.CREATE_RENDERING, ConfigKeys.CREATE_FLYWHEEL_GPU_LEAK_FIXES), false);
+        toml(settings, Category.COMPAT, "create_flywheel_dynamic_buffer_updates",
+                List.of(ConfigSections.CREATE_RENDERING, ConfigKeys.CREATE_FLYWHEEL_DYNAMIC_BUFFER_UPDATES), false);
         toml(settings, Category.COMPAT, "storage_front_display_culling",
                 List.of(ConfigSections.SOPHISTICATED_STORAGE, "front_display_culling"), false);
         toml(settings, Category.COMPAT, "storage_quantity_text_cache",

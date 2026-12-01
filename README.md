@@ -4,33 +4,48 @@
 [![Forge](https://img.shields.io/badge/Forge-40.3.11%2B-e04e39)](https://files.minecraftforge.net/net/minecraftforge/forge/index_1.18.2.html)
 [![Environment](https://img.shields.io/badge/Environment-Client-4b8bbe)](#requirements-and-support)
 [![License](https://img.shields.io/badge/License-AGPL--3.0--or--later-blue.svg)](LICENSE)
-[![Release](https://img.shields.io/badge/Release-1.0.0-2ea44f)](https://github.com/HoYin1600p/The-Vault-Render-Optimization/releases/tag/v1.0.0)
+[![Release](https://img.shields.io/badge/Release-2.0.0-2ea44f)](https://github.com/HoYin1600p/The-Vault-Render-Optimization/releases/tag/v2.0.0)
 
 The Vault Render Optimization (VRO) is a client-side Minecraft Forge 1.18.2
-mod that reduces repeated rendering and client simulation work in Vault
-Hunters. It targets frame-time consistency in busy bases, Vault HUD and gear
-rendering, particle-heavy scenes, and long sessions with repeated world or
-dimension changes. It offers optional GPU rendering for entity models, items and
-particles, an in-game benchmark that measures whether it helps your PC, and an
-in-game settings screen.
+mod that reduces repeated rendering and client simulation work and eliminates
+long-session GPU VRAM leaks in Vault Hunters. It targets frame-time consistency
+in busy bases, Vault HUD and gear rendering, Embeddium terrain and Oculus shadow
+passes, Create/Flywheel and Distant Horizons unloads, particle-heavy scenes,
+and long sessions with repeated world or dimension changes. It offers optional
+GPU rendering (compute shaders and static GPU VBOs) for entity models, 3D armor
+transmogs, items and particles, an in-game benchmark that measures whether they
+help your PC, and an in-game settings screen.
 
 VRO does not remove visible effects, lower animation rates, change loot, or
 modify server gameplay. The remote server does not need the mod.
 
 ## Highlights
 
-- Draws repeated entity models, items and particles with a compute shader on
-  the graphics card: mobs, armor stands, chests, Vault Hunters' GeckoLib and
-  Citadel models, dropped, framed and held items, and billboard particles. The
-  output matches vanilla exactly; every path self-tests at startup and
-  `/vro gpuentity verify` compares it with vanilla while you play. These paths are
-  off by default since 1.0.
+- Batches Vault Hunters HUD bars, item icons, durability bars, and text into
+  isolated private draw buffers, caches per-tick Vault HUD data (bounties, worn
+  gear, potion charges, styled text widths), and caches Vault altar/chest
+  renderer work under a dedicated **Vault Hunters** settings tab.
+- Caches Embeddium per-region `MultiDrawBatch` lists per pass (main and shadow)
+  behind an exact camera validity box, and caches Oculus shadow-pass chunk
+  graphs while properly swapping `lastFogDistance` between passes.
+- Fixes Flywheel/Create OpenGL VRAM leaks (world/contraption unloads,
+  `ModelPool` VBOs, `ArrayModelRenderer` VAOs) and NVIDIA `glMapBufferRange`
+  stalls (`DYNAMIC_DRAW` orphan-rewrites), plus optional Distant Horizons unload
+  cleanup for generic box-group VBOs and render-thread buffer deletion queues.
+- Offers opt-in GPU rendering via compute shaders (`gpu_entity_models`,
+  `gpu_items`, `gpu_particles`) and static GPU VBOs for high-poly 3D armor
+  transmogs and GeckoLib 3 models (`gpu_static_armor_vbos`,
+  `gpu_static_geckolib_vbos`). Compute paths self-test at startup and
+  `/vro gpuentity verify` compares output with vanilla while you play. All GPU
+  paths are off by default.
 - Adds a GPU benchmark at the bottom of the GPU rendering tab: it measures each
-  GPU switch in a client-only crowd of Vault Hunters and vanilla mobs and saves
-  its recommendations only if you choose Apply.
+  GPU switch (compute and static VBO paths) in a client-only crowd of Vault
+  Hunters and vanilla mobs and saves its recommendations only if you choose
+  Apply.
 - Adds an in-game settings screen (needs Cloth Config) with every setting in
-  player-facing tabs, click-to-expand explanations, Default and Experimental
-  buttons, and a Report a bug preview. Bind its key in Options > Controls.
+  player-facing tabs (including Vault Hunters), click-to-expand explanations,
+  Default and Experimental buttons, and a Report a bug preview. Bind its key in
+  Options > Controls.
 
 - Offers experimental, default-on pacing for already-built terrain updates on
   validated Embeddium, with native loading/backlog fallback and hot controls.
@@ -334,7 +349,7 @@ different pack files together.
 
 1. Stop Minecraft.
 2. Remove or disable every older VRO jar.
-3. Place `vault_render_optimization.1.0.0.jar` in the instance's `mods`
+3. Place `vault_render_optimization.2.0.0.jar` in the instance's `mods`
    directory.
 4. Keep only one active VRO jar.
 5. Remove Entity Collision FPS Fix only if you want VRO to own that same
@@ -420,6 +435,8 @@ The complete option and coexistence reference is in
 | [Sophisticated Storage rendering](docs/SOPHISTICATED_STORAGE.md) | Barrel display culling, quantity/fill fast paths, update filtering, and validation |
 | [Testing](docs/TESTING.md) | Compare Mode and repeatable benchmark procedure |
 | [Performance validation](docs/PERFORMANCE_VALIDATION.md) | Four-client measured results and limitations |
+| [Release notes 2.0.0](docs/releases/2.0.0.md) | Vault HUD batching, Embeddium/Oculus caches, static GPU VBOs, and Flywheel/DH GPU VRAM leak fixes |
+| [Release notes 1.0.1](docs/releases/1.0.1.md) | Vault 22.0.x handoffs, GPU/barrel fixes, angle occlusion, and sound culling |
 | [Release notes 0.4.2](docs/releases/0.4.2.md) | Faster Sophisticated Storage barrel displays |
 | [Release notes 0.4.0](docs/releases/0.4.0.md) | Configurable update notices |
 | [Release notes 0.3.5](docs/releases/0.3.5.md) | Dedicated Flywheel shader-pack programs |

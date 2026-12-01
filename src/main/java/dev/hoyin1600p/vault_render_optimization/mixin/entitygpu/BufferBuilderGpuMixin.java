@@ -12,12 +12,14 @@ import dev.hoyin1600p.vault_render_optimization.client.entitygpu.HoleBatch;
 import dev.hoyin1600p.vault_render_optimization.client.entitygpu.ItemMesh;
 import dev.hoyin1600p.vault_render_optimization.client.entitygpu.ModelMesh;
 import dev.hoyin1600p.vault_render_optimization.client.entitygpu.OculusExtendedEntity;
+import dev.hoyin1600p.vault_render_optimization.client.staticvbo.StaticVboRenderTypeHolder;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.VarHandle;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.client.renderer.RenderType;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -35,7 +37,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * them are present before the path can turn on.
  */
 @Mixin(BufferBuilder.class)
-public abstract class BufferBuilderGpuMixin extends DefaultedVertexConsumer implements GpuHoleBuilder {
+public abstract class BufferBuilderGpuMixin extends DefaultedVertexConsumer implements GpuHoleBuilder, StaticVboRenderTypeHolder {
     @Shadow private ByteBuffer buffer;
     @Shadow @Final private List<BufferBuilder.DrawState> drawStates;
     @Shadow private int lastPoppedStateIndex;
@@ -55,6 +57,18 @@ public abstract class BufferBuilderGpuMixin extends DefaultedVertexConsumer impl
 
     @Unique
     private boolean vro$sortingHint;
+    @Unique
+    private RenderType vro$lastRenderType;
+
+    @Override
+    public RenderType vro$getRenderType() {
+        return vro$lastRenderType;
+    }
+
+    @Override
+    public void vro$setRenderType(RenderType renderType) {
+        vro$lastRenderType = renderType;
+    }
     /** Whether any buffer source ever handed this builder out with a sorting hint (diagnostics). */
     @Unique
     private boolean vro$hinted;
@@ -186,11 +200,16 @@ public abstract class BufferBuilderGpuMixin extends DefaultedVertexConsumer impl
                                        float leftX, float leftY, float leftZ, float upX, float upY, float upZ) {
         int stride = DefaultVertexFormat.PARTICLE.getVertexSize();
         int bytes = 4 * stride;
-        if (vro$current == null) vro$current = GpuEntityModels.borrowBatch();
+        boolean borrowed = vro$current == null;
+        if (borrowed) vro$current = GpuEntityModels.borrowBatch();
         // Vanilla keeps room for one more vertex after every endVertex(); keep that invariant.
         ensureCapacity(bytes + stride);
         if (!vro$current.addParticle(x, y, z, size, rolled, sin, cos, minU, maxU, minV, maxV, color, light,
                 nextElementByte, leftX, leftY, leftZ, upX, upY, upZ)) {
+            if (borrowed) {
+                GpuEntityModels.release(vro$current);
+                vro$current = null;
+            }
             return false;
         }
         nextElementByte += bytes;
@@ -258,11 +277,13 @@ public abstract class BufferBuilderGpuMixin extends DefaultedVertexConsumer impl
     /** Memory this builder handed out (possibly parked for Oculus) is about to be reused. */
     @Inject(method = "begin", at = @At("HEAD"), require = 0)
     private void vro$beginReusesMemory(VertexFormat.Mode mode, VertexFormat format, CallbackInfo ci) {
+        vro$lastRenderType = null;
         GpuEntityModels.builderBegins(this);
     }
 
     @Inject(method = "discard", at = @At("HEAD"), require = 0)
     private void vro$discardHoles(CallbackInfo ci) {
+        vro$lastRenderType = null;
         if (vro$current != null) {
             GpuEntityModels.release(vro$current);
             vro$current = null;

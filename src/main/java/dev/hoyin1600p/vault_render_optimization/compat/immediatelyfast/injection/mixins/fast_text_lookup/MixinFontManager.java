@@ -61,7 +61,8 @@ public abstract class MixinFontManager {
     private Map<ResourceLocation, ResourceLocation> renames;
 
     @Shadow
-    protected abstract FontSet lambda$createFont$1(ResourceLocation par1);
+    @Final
+    FontSet missingFontSet;
 
     @Unique
     private final Map<ResourceLocation, FontSet> overriddenFontStorages = new Object2ObjectOpenHashMap<>();
@@ -134,7 +135,7 @@ public abstract class MixinFontManager {
         this.overriddenFontStorages.clear();
         this.overriddenFontStorages.putAll(this.fontSets);
         for (ResourceLocation key : this.renames.keySet()) {
-            this.overriddenFontStorages.put(key, lambda$createFont$1(key));
+            this.overriddenFontStorages.put(key, this.fontSets.getOrDefault(this.renames.getOrDefault(key, key), this.missingFontSet));
         }
 
         this.defaultFontStorage = this.overriddenFontStorages.get(Minecraft.DEFAULT_FONT);

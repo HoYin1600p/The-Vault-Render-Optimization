@@ -2,6 +2,8 @@ package dev.hoyin1600p.vault_render_optimization.client.benchmark;
 
 import dev.hoyin1600p.vault_render_optimization.client.entitygpu.GpuEntityModels;
 import dev.hoyin1600p.vault_render_optimization.client.entitygpu.OculusShaderPackProbe;
+import dev.hoyin1600p.vault_render_optimization.client.staticvbo.StaticArmorVboRenderer;
+import dev.hoyin1600p.vault_render_optimization.client.staticvbo.StaticVboRegistry;
 import dev.hoyin1600p.vault_render_optimization.config.ClientOptimizationConfig;
 import dev.hoyin1600p.vault_render_optimization.util.ConfigKeys;
 import java.util.ArrayList;
@@ -40,6 +42,17 @@ public final class GpuBenchmarkToggles {
         toggles.add(dependent(particles, shaders ? List.of(base, shaderParticles) : List.of(base),
                 shaders ? List.of(shaderEntities) : List.of()));
         if (shaders) toggles.add(dependent(shaderParticles, List.of(base, particles), List.of(shaderEntities)));
+        BenchmarkToggle staticArmor = staticVboToggle(ConfigKeys.GPU_STATIC_ARMOR_VBOS, "Static armor GPU VBOs",
+                () -> ClientOptimizationConfig.gpuStaticArmorVbos,
+                enabled -> ClientOptimizationConfig.gpuStaticArmorVbos = enabled,
+                StaticArmorVboRenderer::isAvailable, "Static armor GPU VBO path is unavailable");
+        BenchmarkToggle staticGecko = staticVboToggle(ConfigKeys.GPU_STATIC_GECKOLIB_VBOS, "Static GeckoLib GPU VBOs",
+                () -> ClientOptimizationConfig.gpuStaticGeckolibVbos,
+                enabled -> ClientOptimizationConfig.gpuStaticGeckolibVbos = enabled,
+                StaticVboRegistry::isGeckoLibAvailable, "GeckoLib 3 is not installed or unavailable");
+        // Isolate static VBO channels from the GL 4.3 compute path so each gets a pure CPU-vs-VBO measurement.
+        toggles.add(dependent(staticArmor, List.of(), List.of(base)));
+        toggles.add(dependent(staticGecko, List.of(), List.of(base)));
         return List.copyOf(toggles);
     }
 
@@ -83,6 +96,23 @@ public final class GpuBenchmarkToggles {
                 if (state != GpuEntityModels.State.ACTIVE && state != GpuEntityModels.State.UNINITIALIZED) {
                     return "GPU entity path is " + state;
                 }
+                return "";
+            }
+        };
+    }
+
+    private static BenchmarkToggle staticVboToggle(String id, String name, BooleanSupplier get,
+                                                    Consumer<Boolean> apply, BooleanSupplier ready,
+                                                    String unavailableMessage) {
+        return new BenchmarkToggle() {
+            public String id() { return id; }
+            public String displayName() { return name; }
+            public boolean current() { return get.getAsBoolean(); }
+            public void applySession(boolean enabled) { apply.accept(enabled); }
+            public boolean available() { return unavailableReason().isEmpty(); }
+            public String unavailableReason() {
+                if (!ClientOptimizationConfig.optimizationsEnabled()) return "Compare Mode is enabled";
+                if (!ready.getAsBoolean()) return unavailableMessage;
                 return "";
             }
         };

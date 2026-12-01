@@ -1,6 +1,7 @@
 package dev.hoyin1600p.vault_render_optimization.client.create;
 
 import com.mojang.math.Matrix4f;
+import dev.hoyin1600p.vault_render_optimization.client.staticvbo.StaticVboIrisCompat;
 import dev.hoyin1600p.vault_render_optimization.mixin.Matrix4fAccessor;
 import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.core.BlockPos;
@@ -41,7 +42,8 @@ public final class CreateRenderContext {
     }
 
     public static boolean isVisible(AABB localBounds, Matrix4f localToWorld) {
-        return frustum == null || frustum.isVisible(transformBounds(localBounds, localToWorld));
+        return frustum == null || StaticVboIrisCompat.isShadowPass()
+                || frustum.isVisible(transformBounds(localBounds, localToWorld));
     }
 
     public static AABB transformBounds(AABB box, Matrix4f matrix) {

@@ -22,7 +22,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * createSink. VRO's Flywheel format mixin is priority 1010 and touches begin,
  * so the two VRO integrations do not overwrite one another.
  */
-@Mixin(value = BufferBuilder.class, priority = 900)
+@Mixin(value = BufferBuilder.class, priority = 1100)
 public abstract class BufferBuilderVertexSinkMixin {
     @Shadow
     private ByteBuffer buffer;

@@ -103,15 +103,32 @@ public final class VaultRenderOptimizationMixinPlugin implements IMixinConfigPlu
             Map.entry("CreateContraptionRenderingWorldMixin", ModIds.CREATE),
             Map.entry("CreateDeployerBoundsMixin", ModIds.CREATE),
             Map.entry("CreateFlwContraptionMixin", ModIds.CREATE),
+            Map.entry("DistantHorizonsBufferUploadMixin", ModIds.DISTANT_HORIZONS),
+            Map.entry("DistantHorizonsClientLevelModuleCleanupMixin", ModIds.DISTANT_HORIZONS),
+            Map.entry("FlywheelArrayModelRendererCleanupMixin", ModIds.FLYWHEEL),
             Map.entry("FlywheelBackendOverrideMixin", ModIds.FLYWHEEL),
+            Map.entry("FlywheelGpuInstancerBufferMixin", ModIds.FLYWHEEL),
+            Map.entry("FlywheelInstancedMaterialGroupCleanupMixin", ModIds.FLYWHEEL),
+            Map.entry("FlywheelWorldUnloadCleanupMixin", ModIds.FLYWHEEL),
             Map.entry("CreatePortableStorageInterfaceBoundsMixin", ModIds.CREATE),
             Map.entry("CreateRollerBoundsMixin", ModIds.CREATE),
             Map.entry("CreateSbbContraptionManagerMixin", ModIds.CREATE),
             Map.entry("Matrix4fAccessor", ModIds.CREATE),
             Map.entry("ElixirOrbParticleMixin", ModIds.THE_VAULT),
+            Map.entry("GodAltarRendererMixin", ModIds.THE_VAULT),
             Map.entry("NovaCloudParticleRandomMixin", ModIds.THE_VAULT),
             Map.entry("NovaExplosionProviderRandomMixin", ModIds.THE_VAULT),
             Map.entry("NovaSpeedParticleRandomMixin", ModIds.THE_VAULT),
+            Map.entry("VaultAltarRendererMixin", ModIds.THE_VAULT),
+            Map.entry("VaultBountyHudModuleMixin", ModIds.THE_VAULT),
+            Map.entry("VaultChestRendererMixin", ModIds.THE_VAULT),
+            Map.entry("VaultFontHelperMixin", ModIds.THE_VAULT),
+            Map.entry("VaultHudBarArtMixin", ModIds.THE_VAULT),
+            Map.entry("VaultHudEntriesBatchingMixin", ModIds.THE_VAULT),
+            Map.entry("VaultHudWornGearMixin", ModIds.THE_VAULT),
+            Map.entry("VaultInventoryHudHelperMixin", ModIds.THE_VAULT),
+            Map.entry("VaultPotionChargesMixin", ModIds.THE_VAULT),
+            Map.entry("VaultTextUtilMixin", ModIds.THE_VAULT),
             Map.entry("ISpawnerRendererMixin", ModIds.ISPAWNER),
             Map.entry("CreateAdditionEnergyNetworkManagerAccessor", ModIds.CREATE_ADDITION),
             Map.entry("PowahCableNetAccessor", ModIds.POWAH),
@@ -266,7 +283,7 @@ public final class VaultRenderOptimizationMixinPlugin implements IMixinConfigPlu
         if (mixinClassName.endsWith(".FrustumFastloadMixin")) {
             return physicalClient && !modDiscoveryFailed && isModLoaded(ModIds.FASTLOAD);
         }
-        if (mixinClassName.contains(".entitygpu.")) {
+        if (mixinClassName.contains(".entitygpu.") || mixinClassName.contains(".staticvbo.")) {
             // Passive until the runtime gate (config, capabilities, self-test, audit) turns the path on.
             return physicalClient && !modDiscoveryFailed && !resourceExists("net.optifine.Config")
                     && !resourceExists("optifine.OptiFineTransformationService");
@@ -278,6 +295,9 @@ public final class VaultRenderOptimizationMixinPlugin implements IMixinConfigPlu
         }
         if (mixinClassName.contains(".sophisticatedstorage.")) {
             return physicalClient && !modDiscoveryFailed && sophisticatedStorageCompatible;
+        }
+        if (mixinClassName.contains(".chunk.terrain.")) {
+            return physicalClient && !modDiscoveryFailed && embeddiumLoaded;
         }
         if (mixinClassName.endsWith(".chunk.EmbeddiumAdaptiveBudgetMixin")
                 || mixinClassName.endsWith(".chunk.EmbeddiumBudgetBuilderMixin")) return adaptiveBudgetCompatible;

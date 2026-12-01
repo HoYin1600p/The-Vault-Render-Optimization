@@ -23,7 +23,7 @@ public abstract class BlockOcclusionCacheMixin {
             at = @At(
                     value = "INVOKE",
                     target = "Lnet/minecraft/world/level/block/state/BlockState;hidesNeighborFace(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/core/Direction;)Z",
-                    remap = true
+                    remap = false
             ),
             index = 1,
             require = 1

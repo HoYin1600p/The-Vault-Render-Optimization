@@ -4,6 +4,7 @@
  */
 package dev.hoyin1600p.vault_render_optimization.client.chunk.sorting;
 
+import dev.hoyin1600p.vault_render_optimization.client.chunk.terrain.RegionDrawBatchCache;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -86,6 +87,7 @@ public final class IndexOnlyUploads {
                 result.indices.forEach((pass, output) -> pending.add(new PendingIndex(result, pass, output)));
             }
             if (pending.isEmpty()) return;
+            RegionDrawBatchCache.invalidateRegion(region);
             var arenas = region.getArenas();
             // One index arena submission per uninterrupted sort run, not one flush per section.
             if (arenas.indexBuffers.upload(commands, pending.stream().map(item -> item.upload))) {

@@ -173,10 +173,13 @@ public final class VirtualScene {
             ArmorStand stand = new ArmorStand(EntityType.ARMOR_STAND, level);
             ((ArmorStandSceneAccessor) stand).vro$showArms(true);
             Item[] armour = variant % 2 == 0 ? DIAMOND_ARMOUR : NETHERITE_ARMOUR;
-            stand.setItemSlot(EquipmentSlot.HEAD, new ItemStack(armour[0]));
-            stand.setItemSlot(EquipmentSlot.CHEST, new ItemStack(armour[1]));
-            stand.setItemSlot(EquipmentSlot.LEGS, new ItemStack(armour[2]));
-            stand.setItemSlot(EquipmentSlot.FEET, new ItemStack(armour[3]));
+            boolean enchantArmour = variant % 2 == 1;
+            EquipmentSlot[] slots = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
+            for (int i = 0; i < slots.length; i++) {
+                ItemStack piece = new ItemStack(armour[i]);
+                if (enchantArmour) piece.enchant(Enchantments.ALL_DAMAGE_PROTECTION, 1);
+                stand.setItemSlot(slots[i], piece);
+            }
             stand.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(HANDS[variant % HANDS.length]));
             stand.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(HANDS[(variant + 1) % HANDS.length]));
             return stand;

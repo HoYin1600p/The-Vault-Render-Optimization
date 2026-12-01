@@ -72,32 +72,29 @@ public abstract class SodiumSingleQuadParticleMixin extends Particle {
         Vector3f left = camera.getLeftVector();
         Vector3f up = camera.getUpVector();
         float angle = this.roll == 0.0F ? 0.0F : Mth.lerp(partialTick, this.oRoll, this.roll);
-        if (consumer.getClass() == BufferBuilder.class
-                && GpuEntityModels.particleFrameActive()) {
-            float gpuSize = this.getQuadSize(partialTick);
-            int gpuLight = this.getLightColor(partialTick);
-            int gpuColor = ColorABGR.pack(this.rCol, this.gCol, this.bCol, this.alpha);
-            if (GpuParticles.tryReserve(consumer,
-                    positionX, positionY, positionZ, left, up, angle, gpuSize,
-                    this.getU0(), this.getU1(), this.getV0(), this.getV1(), gpuColor, gpuLight)) {
-                ParticleDiagnostics.recordVroBillboard(true, this.getClass());
-                return;
-            }
-        }
-        ParticleBillboardGeometry geometry = ParticleBillboardGeometry.compute(
-                left.x(), left.y(), left.z(),
-                up.x(), up.y(), up.z(),
-                angle,
-                this.getQuadSize(partialTick),
-                positionX, positionY, positionZ
-        );
-
+        float size = this.getQuadSize(partialTick);
         float minU = this.getU0();
         float maxU = this.getU1();
         float minV = this.getV0();
         float maxV = this.getV1();
         int light = this.getLightColor(partialTick);
         int color = ColorABGR.pack(this.rCol, this.gCol, this.bCol, this.alpha);
+        if (consumer.getClass() == BufferBuilder.class
+                && GpuEntityModels.particleFrameActive()
+                && GpuParticles.tryReserve(consumer,
+                positionX, positionY, positionZ, left, up, angle, size,
+                minU, maxU, minV, maxV, color, light)) {
+            ParticleDiagnostics.recordVroBillboard(true, this.getClass());
+            return;
+        }
+        ParticleBillboardGeometry geometry = ParticleBillboardGeometry.compute(
+                left.x(), left.y(), left.z(),
+                up.x(), up.y(), up.z(),
+                angle,
+                size,
+                positionX, positionY, positionZ
+        );
+
         ParticleVertexSink drain = VertexDrain.of(consumer).createSink(VanillaVertexTypes.PARTICLES);
         drain.ensureCapacity(4);
         drain.writeParticle(geometry.x0(), geometry.y0(), geometry.z0(), maxU, maxV, color, light);

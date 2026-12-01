@@ -32,7 +32,7 @@ import org.spongepowered.asm.mixin.injection.Redirect;
  * Keeps Forge model-data refresh requests safe when chunk/model work queries
  * model data from worker threads.
  */
-@Mixin(ModelDataManager.class)
+@Mixin(value = ModelDataManager.class, remap = false)
 public abstract class ModelDataManagerMixin {
     @Shadow
     protected static void refreshModelData(Level level, ChunkPos chunk) {

@@ -131,8 +131,10 @@ class ConfigSettingCatalogTest {
         List<Setting> experimental = ConfigSettingStore.experimentalTargets();
         assertEquals(expected, new HashSet<>(experimental));
         assertTrue(experimental.stream().noneMatch(Setting::diagnostics));
-        assertEquals(Set.of("horizontal_enabled", "gpu_entity_models", "gpu_items", "gpu_particles",
-                "gpu_entity_models_with_shaders", "gpu_particles_with_shaders"),
+        assertEquals(Set.of("horizontal_enabled", "distant_horizons_mutable_buffer_upload",
+                "gpu_entity_models", "gpu_items", "gpu_particles",
+                "gpu_entity_models_with_shaders", "gpu_particles_with_shaders",
+                "gpu_static_armor_vbos", "gpu_static_geckolib_vbos"),
                 ConfigSettingCatalog.EXPERIMENTAL_EXCLUSIONS);
         assertTrue(experimental.stream().noneMatch(setting -> setting.id().equals("horizontal_enabled")));
         // The current set, so an accidental new default-off option is noticed in review.

@@ -10,6 +10,8 @@ public final class GpuSpec {
     public final ForgeConfigSpec.BooleanValue gpuEntityModelsWithShaders;
     public final ForgeConfigSpec.BooleanValue gpuParticlesWithShaders;
     public final ForgeConfigSpec.BooleanValue gpuItems;
+    public final ForgeConfigSpec.BooleanValue gpuStaticArmorVbos;
+    public final ForgeConfigSpec.BooleanValue gpuStaticGeckolibVbos;
 
     public GpuSpec(ForgeConfigSpec.Builder builder) {
         this.gpuEntityModels = builder.comment(
@@ -41,5 +43,18 @@ public final class GpuSpec {
                 "vertices and the compute path writes them exactly as the installed item writer (Forge or Embeddium)",
                 "would (own self-test). Flat, translucent and glinting items always stay on the CPU."
         ).define(ConfigKeys.GPU_ITEMS, false);
+        this.gpuStaticArmorVbos = builder.comment(
+                "Upload high-poly rigid armor model parts (Vault Hunters 3D armor transmogs and complex modded",
+                "armor above the cube threshold, plus enchanted glint overlays) once to GPU-resident vertex buffers",
+                "(VBOs) and draw them with uniform updates instead of rebuilding every quad on the CPU each frame.",
+                "Low-poly vanilla armor stays batched. Works standalone without OpenGL 4.3 compute shaders, with",
+                "or without Oculus shader packs. Off by default; test with the GPU benchmark."
+        ).define(ConfigKeys.GPU_STATIC_ARMOR_VBOS, false);
+        this.gpuStaticGeckolibVbos = builder.comment(
+                "Upload rigid GeckoLib 3 bones (Vault Hunters mobs, bosses, champions, and GeckoLib block entities)",
+                "once to GPU-resident VBOs when OpenGL 4.3 gpu_entity_models is off or unavailable (automatically",
+                "yields whenever gpu_entity_models is active so single-batch compute keeps full speed). Works with",
+                "or without Oculus shader packs. Off by default; test with the GPU benchmark."
+        ).define(ConfigKeys.GPU_STATIC_GECKOLIB_VBOS, false);
     }
 }

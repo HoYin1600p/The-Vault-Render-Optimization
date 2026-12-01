@@ -34,7 +34,9 @@ import net.minecraft.client.renderer.RenderType;
 import dev.hoyin1600p.vault_render_optimization.compat.immediatelyfast.compat.IrisCompat;
 import org.jetbrains.annotations.NotNull;
 
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -49,8 +51,10 @@ public abstract class ImmediateAdapter extends MultiBufferSource.BufferSource im
      */
     private final static BufferBuilder FALLBACK_BUFFER = new BufferBuilder(0);
 
-    protected final Reference2ObjectMap<RenderType, ReferenceSet<BufferBuilder>> fallbackBuffers = new Reference2ObjectLinkedOpenHashMap<>();
-    protected final ReferenceSet<RenderType> activeLayers = new ReferenceLinkedOpenHashSet<>();
+    protected final Reference2ObjectMap<RenderType, ReferenceSet<BufferBuilder>> fallbackBuffers = new Reference2ObjectLinkedOpenHashMap<>(2);
+    protected final ReferenceSet<RenderType> activeLayers = new ReferenceLinkedOpenHashSet<>(2);
+    private List<RenderType> pendingNormalLayers;
+    private List<RenderType> pendingSortedLayers;
 
     private boolean drawFallbackLayersFirst = false;
 
@@ -87,8 +91,9 @@ public abstract class ImmediateAdapter extends MultiBufferSource.BufferSource im
             }
             this.activeLayers.add(layer);
         }
-        // VRO: tell the GPU entity path whether this layer sorts on upload.
+        // VRO: tell the GPU entity path whether this layer sorts on upload, and record layer for static VBOs.
         dev.hoyin1600p.vault_render_optimization.client.entitygpu.GpuEntityModels.hintSorting(bufferBuilder, layer.sortOnUpload);
+        dev.hoyin1600p.vault_render_optimization.client.staticvbo.StaticVboRenderTypeHolder.record(bufferBuilder, layer);
         return bufferBuilder;
     }
 
@@ -97,10 +102,47 @@ public abstract class ImmediateAdapter extends MultiBufferSource.BufferSource im
         this.lastState = Optional.empty();
         this.drawFallbackLayersFirst = false;
 
-        this.activeLayers.stream().filter(l -> !this.fixedBuffers.containsKey(l)).sorted((l1, l2) -> {
-            if (l1.sortOnUpload == l2.sortOnUpload) return 0;
-            return l1.sortOnUpload ? 1 : -1;
-        }).forEachOrdered(this::endBatch);
+        int activeCount = this.activeLayers.size();
+        if (activeCount == 0) {
+            return;
+        }
+        if (activeCount == 1) {
+            RenderType only = this.activeLayers.iterator().next();
+            if (!this.fixedBuffers.containsKey(only)) {
+                this.endBatch(only);
+            }
+            return;
+        }
+        if (this.pendingNormalLayers == null) {
+            this.pendingNormalLayers = new ArrayList<>(activeCount);
+            this.pendingSortedLayers = new ArrayList<>(2);
+        }
+        int normalStart = this.pendingNormalLayers.size();
+        int sortedStart = this.pendingSortedLayers.size();
+        for (RenderType layer : this.activeLayers) {
+            if (!this.fixedBuffers.containsKey(layer)) {
+                if (layer.sortOnUpload) {
+                    this.pendingSortedLayers.add(layer);
+                } else {
+                    this.pendingNormalLayers.add(layer);
+                }
+            }
+        }
+        try {
+            for (int i = normalStart; i < this.pendingNormalLayers.size(); i++) {
+                this.endBatch(this.pendingNormalLayers.get(i));
+            }
+            for (int i = sortedStart; i < this.pendingSortedLayers.size(); i++) {
+                this.endBatch(this.pendingSortedLayers.get(i));
+            }
+        } finally {
+            while (this.pendingNormalLayers.size() > normalStart) {
+                this.pendingNormalLayers.remove(this.pendingNormalLayers.size() - 1);
+            }
+            while (this.pendingSortedLayers.size() > sortedStart) {
+                this.pendingSortedLayers.remove(this.pendingSortedLayers.size() - 1);
+            }
+        }
     }
 
     @Override
@@ -122,16 +164,19 @@ public abstract class ImmediateAdapter extends MultiBufferSource.BufferSource im
             this.endLastBatch();
         }
 
-        if (IrisCompat.IRIS_LOADED && !IrisCompat.isRenderingLevel.getAsBoolean()) {
+        final boolean restoreExtendedFormat = IrisCompat.IRIS_LOADED && !IrisCompat.isRenderingLevel.getAsBoolean();
+        if (restoreExtendedFormat) {
             IrisCompat.renderWithExtendedVertexFormat.accept(false);
         }
 
-        this.activeLayers.remove(layer);
-        this._draw(layer);
-        this.fallbackBuffers.remove(layer);
-
-        if (IrisCompat.IRIS_LOADED && !IrisCompat.isRenderingLevel.getAsBoolean()) {
-            IrisCompat.renderWithExtendedVertexFormat.accept(true);
+        try {
+            this.activeLayers.remove(layer);
+            this._draw(layer);
+        } finally {
+            this.fallbackBuffers.remove(layer);
+            if (restoreExtendedFormat) {
+                IrisCompat.renderWithExtendedVertexFormat.accept(true);
+            }
         }
     }
 
@@ -141,9 +186,18 @@ public abstract class ImmediateAdapter extends MultiBufferSource.BufferSource im
         this.drawFallbackLayersFirst = false;
 
         for (RenderType layer : this.activeLayers) {
-            for (BufferBuilder bufferBuilder : this.getBufferBuilder(layer)) {
-                bufferBuilder.end();
-                bufferBuilder.clear();
+            ReferenceSet<BufferBuilder> fallbacks = this.fallbackBuffers.get(layer);
+            if (fallbacks != null) {
+                for (BufferBuilder bufferBuilder : fallbacks) {
+                    bufferBuilder.end();
+                    bufferBuilder.clear();
+                }
+            } else {
+                BufferBuilder fixed = this.fixedBuffers.get(layer);
+                if (fixed != null) {
+                    fixed.end();
+                    fixed.clear();
+                }
             }
         }
 

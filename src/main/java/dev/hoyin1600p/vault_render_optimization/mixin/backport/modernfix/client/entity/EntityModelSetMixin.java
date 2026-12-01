@@ -26,4 +26,11 @@ public abstract class EntityModelSetMixin {
     ) {
         EntityModelCubeCache.beginResourceGeneration();
     }
+
+    @Inject(method = "onResourceManagerReload", at = @At("TAIL"))
+    private void vro$finishEntityModelResourceGeneration(
+            CallbackInfo callback
+    ) {
+        EntityModelCubeCache.beginResourceGeneration();
+    }
 }

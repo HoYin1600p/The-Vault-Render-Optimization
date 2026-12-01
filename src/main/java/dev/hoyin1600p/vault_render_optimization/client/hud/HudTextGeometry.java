@@ -2,8 +2,10 @@ package dev.hoyin1600p.vault_render_optimization.client.hud;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.math.Matrix4f;
+import dev.hoyin1600p.vault_render_optimization.compat.immediatelyfast.feature.core.ImmediateAdapter;
 import dev.hoyin1600p.vault_render_optimization.config.ClientOptimizationConfig;
 import java.util.LinkedHashMap;
+import java.util.Objects;
 import java.util.concurrent.atomic.AtomicLong;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.font.FontSet;
@@ -16,6 +18,7 @@ public final class HudTextGeometry {
     private static final int MAX_ENTRIES = 128;
     private static final int MAX_BYTES = 2 * 1024 * 1024;
     private static final LinkedHashMap<Key, Entry> CACHE = new LinkedHashMap<>(16, 0.75F, true);
+    private static final Key PROBE = new Key("", 0.0F, 0.0F, 0, false, false, 0, 0, null);
     private static Font cachedFont;
     private static FontSet cachedFontSet;
     private static final AtomicLong FONT_GENERATION = new AtomicLong();
@@ -54,6 +57,7 @@ public final class HudTextGeometry {
 
     public static void clear() {
         CACHE.clear(); bytes = 0; cachedFont = null; cachedFontSet = null; inHud = false;
+        PROBE.set("", 0.0F, 0.0F, 0, false, false, 0, 0, null);
     }
 
     public static void invalidateFonts() { FONT_GENERATION.incrementAndGet(); }
@@ -67,14 +71,14 @@ public final class HudTextGeometry {
                                Matrix4f pose, MultiBufferSource buffers, boolean seeThrough,
                                int background, int light, boolean bidi) {
         if (!eligibleScope() || font.getClass() != Font.class || fontSet == null || fontSet.getClass() != FontSet.class
-                || buffers.getClass() != MultiBufferSource.BufferSource.class
+                || (buffers.getClass() != MultiBufferSource.BufferSource.class && !(buffers instanceof ImmediateAdapter))
                 || bidi || !eligible(text) || !Float.isFinite(x) || !Float.isFinite(y)) return null;
         long generation = FONT_GENERATION.get();
         if (cachedFont != font || cachedFontSet != fontSet || cachedGeneration != generation) {
             CACHE.clear(); bytes = 0; cachedFont = font; cachedFontSet = fontSet; cachedGeneration = generation;
         }
-        Key lookup = new Key(text, x, y, color, shadow, seeThrough, background, light, pose);
-        Entry entry = CACHE.get(lookup);
+        PROBE.set(text, x, y, color, shadow, seeThrough, background, light, pose);
+        Entry entry = CACHE.get(PROBE);
         if (entry == null) {
             misses++;
             HudGlyphMesh mesh = new HudGlyphMesh();
@@ -117,7 +121,66 @@ public final class HudTextGeometry {
         return true;
     }
 
-    record Key(String text, float x, float y, int color, boolean shadow, boolean seeThrough,
-                       int background, int light, Matrix4f pose) { }
+    static final class Key {
+        private String text;
+        private float x;
+        private float y;
+        private int color;
+        private boolean shadow;
+        private boolean seeThrough;
+        private int background;
+        private int light;
+        private Matrix4f pose;
+        private int hash;
+
+        Key(String text, float x, float y, int color, boolean shadow, boolean seeThrough,
+            int background, int light, Matrix4f pose) {
+            set(text, x, y, color, shadow, seeThrough, background, light, pose);
+        }
+
+        void set(String text, float x, float y, int color, boolean shadow, boolean seeThrough,
+                 int background, int light, Matrix4f pose) {
+            this.text = text;
+            this.x = x;
+            this.y = y;
+            this.color = color;
+            this.shadow = shadow;
+            this.seeThrough = seeThrough;
+            this.background = background;
+            this.light = light;
+            this.pose = pose;
+            int h = Objects.hashCode(text);
+            h = 31 * h + Float.floatToIntBits(x);
+            h = 31 * h + Float.floatToIntBits(y);
+            h = 31 * h + color;
+            h = 31 * h + (shadow ? 1231 : 1237);
+            h = 31 * h + (seeThrough ? 1231 : 1237);
+            h = 31 * h + background;
+            h = 31 * h + light;
+            h = 31 * h + Objects.hashCode(pose);
+            this.hash = h;
+        }
+
+        @Override
+        public int hashCode() {
+            return hash;
+        }
+
+        @Override
+        public boolean equals(Object obj) {
+            if (this == obj) return true;
+            if (!(obj instanceof Key other)) return false;
+            return this.hash == other.hash
+                    && Float.compare(this.x, other.x) == 0
+                    && Float.compare(this.y, other.y) == 0
+                    && this.color == other.color
+                    && this.shadow == other.shadow
+                    && this.seeThrough == other.seeThrough
+                    && this.background == other.background
+                    && this.light == other.light
+                    && Objects.equals(this.text, other.text)
+                    && Objects.equals(this.pose, other.pose);
+        }
+    }
     private record Entry(HudGlyphMesh mesh, int result) { }
 }

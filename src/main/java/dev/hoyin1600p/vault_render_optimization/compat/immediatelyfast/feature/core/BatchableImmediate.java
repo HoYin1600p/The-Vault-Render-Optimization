@@ -23,6 +23,7 @@
 package dev.hoyin1600p.vault_render_optimization.compat.immediatelyfast.feature.core;
 
 import com.mojang.blaze3d.vertex.BufferBuilder;
+import it.unimi.dsi.fastutil.objects.ReferenceSet;
 import net.minecraft.client.renderer.RenderType;
 
 import java.util.Map;
@@ -38,8 +39,16 @@ public class BatchableImmediate extends ImmediateAdapter {
 
     @Override
     protected void _draw(final RenderType layer) {
-        for (BufferBuilder bufferBuilder : this.getBufferBuilder(layer)) {
-            if (bufferBuilder != null) layer.end(bufferBuilder, 0, 0, 0);
+        ReferenceSet<BufferBuilder> fallbacks = this.fallbackBuffers.get(layer);
+        if (fallbacks != null) {
+            for (BufferBuilder bufferBuilder : fallbacks) {
+                if (bufferBuilder != null) layer.end(bufferBuilder, 0, 0, 0);
+            }
+            return;
+        }
+        BufferBuilder fixed = this.fixedBuffers.get(layer);
+        if (fixed != null) {
+            layer.end(fixed, 0, 0, 0);
         }
     }
 

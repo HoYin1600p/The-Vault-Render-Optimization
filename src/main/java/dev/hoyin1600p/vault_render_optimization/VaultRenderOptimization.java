@@ -5,6 +5,7 @@ import dev.hoyin1600p.vault_render_optimization.client.benchmark.BenchmarkFrameH
 import dev.hoyin1600p.vault_render_optimization.client.config.ConfigScreenKey;
 import dev.hoyin1600p.vault_render_optimization.client.chunk.residency.FarsightChunkBound;
 import dev.hoyin1600p.vault_render_optimization.client.entitygpu.GpuEntityModels;
+import dev.hoyin1600p.vault_render_optimization.client.staticvbo.StaticVboRegistry;
 import dev.hoyin1600p.vault_render_optimization.client.diagnostics.ParticleStress;
 import dev.hoyin1600p.vault_render_optimization.compat.immediatelyfast.VroImmediatelyFast;
 import dev.hoyin1600p.vault_render_optimization.compat.immediatelyfast.compat.IrisCompat;
@@ -102,6 +103,8 @@ public final class VaultRenderOptimization {
         event.registerReloadListener((ResourceManagerReloadListener) manager -> HudTextGeometry.clear());
         event.registerReloadListener((ResourceManagerReloadListener) manager ->
                 GpuEntityModels.requestReset());
+        event.registerReloadListener((ResourceManagerReloadListener) manager ->
+                StaticVboRegistry.onResourceManagerReload());
         if (ModList.get().isLoaded(ModIds.SOPHISTICATED_STORAGE)) {
             event.registerReloadListener((ResourceManagerReloadListener) resourceManager ->
                     LimitedBarrelCountRenderer.clear());

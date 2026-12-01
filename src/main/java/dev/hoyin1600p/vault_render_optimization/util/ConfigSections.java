@@ -13,6 +13,7 @@ public final class ConfigSections {
     public static final String SOPHISTICATED_STORAGE = "sophisticated_storage";
     public static final String SECTION_DISTANCE_CULLING = "section_distance_culling";
     public static final String CREATE_RENDERING = "create_rendering";
+    public static final String VAULT_HUNTERS = "vault_hunters";
 
     private ConfigSections() {
     }

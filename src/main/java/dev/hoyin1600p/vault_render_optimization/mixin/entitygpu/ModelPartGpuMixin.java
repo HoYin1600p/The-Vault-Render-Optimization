@@ -12,6 +12,8 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import dev.hoyin1600p.vault_render_optimization.client.entitygpu.GpuEntityModels;
 import dev.hoyin1600p.vault_render_optimization.client.entitygpu.GpuHoleBuilder;
+import dev.hoyin1600p.vault_render_optimization.client.staticvbo.StaticArmorVboRenderer;
+import dev.hoyin1600p.vault_render_optimization.client.staticvbo.StaticVboRegistry;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.renderer.SpriteCoordinateExpander;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
@@ -39,6 +41,14 @@ public abstract class ModelPartGpuMixin {
             at = @At("HEAD"), cancellable = true)
     private void vro$renderOnGpu(PoseStack poseStack, VertexConsumer consumer, int light, int overlay, float red,
                                  float green, float blue, float alpha, CallbackInfo ci) {
+        if (StaticVboRegistry.isAnyBaking()) return;
+        if (StaticArmorVboRenderer.isScopeActive()) {
+            if (StaticArmorVboRenderer.tryRenderPart((ModelPart) (Object) this, poseStack, consumer, light, overlay,
+                    red, green, blue, alpha)) {
+                ci.cancel();
+            }
+            return;
+        }
         if (!GpuEntityModels.frameActive() || !RenderSystem.isOnRenderThread()) return;
         GpuHoleBuilder builder;
         TextureAtlasSprite sprite = null;

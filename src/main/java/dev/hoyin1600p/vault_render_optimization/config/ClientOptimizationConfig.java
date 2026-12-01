@@ -16,8 +16,13 @@ import dev.hoyin1600p.vault_render_optimization.config.spec.SectionCullingSpec;
 import dev.hoyin1600p.vault_render_optimization.config.spec.StorageSpec;
 import dev.hoyin1600p.vault_render_optimization.config.spec.TickLookupSpec;
 import dev.hoyin1600p.vault_render_optimization.config.spec.UpdateSpec;
+import dev.hoyin1600p.vault_render_optimization.config.spec.VaultHuntersSpec;
 import dev.hoyin1600p.vault_render_optimization.VaultRenderOptimization;
 import dev.hoyin1600p.vault_render_optimization.backport.RenderBackportFeature;
+import dev.hoyin1600p.vault_render_optimization.client.chunk.terrain.RegionDrawBatchCache;
+import dev.hoyin1600p.vault_render_optimization.client.chunk.terrain.ShadowChunkGraphCache;
+import dev.hoyin1600p.vault_render_optimization.client.staticvbo.StaticArmorVboRenderer;
+import dev.hoyin1600p.vault_render_optimization.client.staticvbo.StaticVboRegistry;
 import dev.hoyin1600p.vault_render_optimization.renderertransfer.RendererTransferFeature;
 import dev.hoyin1600p.vault_render_optimization.cache.VaultGearRenderCache;
 import dev.hoyin1600p.vault_render_optimization.cache.VaultToolRenderCache;
@@ -38,7 +43,12 @@ public final class ClientOptimizationConfig {
     private static final ForgeConfigSpec.BooleanValue INDEX_ONLY_SORTING;
     private static final ForgeConfigSpec.BooleanValue SORT_GEOMETRY_CACHE;
     private static final ForgeConfigSpec.BooleanValue FARSIGHT_CHUNK_BOUND;
+    private static final ForgeConfigSpec.BooleanValue DISTANT_HORIZONS_UNLOAD_CLEANUP;
+    private static final ForgeConfigSpec.BooleanValue DISTANT_HORIZONS_MUTABLE_BUFFER_UPLOAD;
     private static final ForgeConfigSpec.BooleanValue ADAPTIVE_CHUNK_BUDGET;
+    private static final ForgeConfigSpec.BooleanValue TERRAIN_DRAW_BATCH_CACHE;
+    private static final ForgeConfigSpec.BooleanValue SHADOW_CHUNK_GRAPH_CACHE;
+    private static final ForgeConfigSpec.IntValue SHADOW_CHUNK_GRAPH_REFRESH_TICKS;
     private static final EnumMap<RenderBackportFeature, ForgeConfigSpec.BooleanValue>
             RENDER_BACKPORT_OPTIONS = new EnumMap<>(RenderBackportFeature.class);
     private static final EnumMap<RendererTransferFeature, ForgeConfigSpec.BooleanValue>
@@ -66,11 +76,15 @@ public final class ClientOptimizationConfig {
     private static final ForgeConfigSpec.BooleanValue SOUND_DISTANCE_CULLING;
     private static final ForgeConfigSpec.BooleanValue SOUND_CHANNEL_CULLING;
     private static final ForgeConfigSpec.BooleanValue SKY_ANGLE_CACHING;
+    private static final ForgeConfigSpec.BooleanValue BLOCK_ENTITY_RENDER_BOUNDS_CACHE;
+    private static final ForgeConfigSpec.BooleanValue ENTITY_PASSENGER_FAST_PATH;
     private static final ForgeConfigSpec.BooleanValue GPU_ENTITY_MODELS;
     private static final ForgeConfigSpec.BooleanValue GPU_PARTICLES;
     private static final ForgeConfigSpec.BooleanValue GPU_ENTITY_MODELS_WITH_SHADERS;
     private static final ForgeConfigSpec.BooleanValue GPU_PARTICLES_WITH_SHADERS;
     private static final ForgeConfigSpec.BooleanValue GPU_ITEMS;
+    private static final ForgeConfigSpec.BooleanValue GPU_STATIC_ARMOR_VBOS;
+    private static final ForgeConfigSpec.BooleanValue GPU_STATIC_GECKOLIB_VBOS;
     private static final ForgeConfigSpec.BooleanValue EMPTY_TOAST_RENDER_SKIP;
     private static final ForgeConfigSpec.BooleanValue INACTIVE_TUTORIAL_SKIP;
     private static final ForgeConfigSpec.BooleanValue EMPTY_DEBUG_RENDER_SKIP;
@@ -94,11 +108,19 @@ public final class ClientOptimizationConfig {
     private static final ForgeConfigSpec.BooleanValue CREATE_SMART_RENDER_BOUNDS;
     private static final ForgeConfigSpec.BooleanValue CREATE_FLYWHEEL_AUTO_ENABLE;
     private static final ForgeConfigSpec.BooleanValue CREATE_FLYWHEEL_SHADER_COMPAT;
+    private static final ForgeConfigSpec.BooleanValue CREATE_FLYWHEEL_GPU_LEAK_FIXES;
+    private static final ForgeConfigSpec.BooleanValue CREATE_FLYWHEEL_DYNAMIC_BUFFER_UPDATES;
+    private static final ForgeConfigSpec.BooleanValue VAULT_HUD_BATCHING;
+    private static final ForgeConfigSpec.BooleanValue VAULT_HUD_DATA_CACHES;
+    private static final ForgeConfigSpec.BooleanValue VAULT_BLOCK_ENTITY_CACHES;
 
     private static volatile boolean compareMode;
     public static volatile boolean deferChunkUpdates = true;
     public static volatile boolean indexOnlySorting = true;
     public static volatile boolean adaptiveChunkBudget = true;
+    public static volatile boolean terrainDrawBatchCache = true;
+    public static volatile boolean shadowChunkGraphCache = true;
+    public static volatile int shadowChunkGraphRefreshTicks = 4;
     private static volatile Map<RenderBackportFeature, Boolean> renderBackportOptions =
             defaultRenderBackportOptions();
     private static volatile Map<RendererTransferFeature, Boolean> rendererTransferOptions =
@@ -114,6 +136,8 @@ public final class ClientOptimizationConfig {
     public static volatile boolean particleCollisionCache = true;
     public static volatile boolean sortGeometryCache = false;
     public static volatile boolean farsightChunkBound = true;
+    public static volatile boolean distantHorizonsUnloadCleanup = true;
+    public static volatile boolean distantHorizonsMutableBufferUpload = false;
     public static volatile boolean emptyParticleRenderSkip = true;
     public static volatile boolean allocationFreeFrustum = true;
     public static volatile boolean fastloadFrustumBypass = true;
@@ -123,11 +147,18 @@ public final class ClientOptimizationConfig {
     public static volatile boolean soundDistanceCulling = true;
     public static volatile boolean soundChannelCulling = true;
     public static volatile boolean skyAngleCaching = true;
+    public static volatile boolean blockEntityRenderBoundsCache = true;
+    public static volatile boolean entityPassengerFastPath = true;
+    public static volatile boolean vaultHudBatching = true;
+    public static volatile boolean vaultHudDataCaches = true;
+    public static volatile boolean vaultBlockEntityCaches = true;
     public static volatile boolean gpuEntityModels = false;
     public static volatile boolean gpuParticles = false;
     public static volatile boolean gpuEntityModelsWithShaders = false;
     public static volatile boolean gpuParticlesWithShaders = false;
     public static volatile boolean gpuItems = false;
+    public static volatile boolean gpuStaticArmorVbos = false;
+    public static volatile boolean gpuStaticGeckolibVbos = false;
     public static volatile boolean emptyToastRenderSkip = true;
     public static volatile boolean inactiveTutorialSkip = true;
     public static volatile boolean emptyDebugRenderSkip = true;
@@ -151,6 +182,8 @@ public final class ClientOptimizationConfig {
     public static volatile boolean createSmartRenderBounds = true;
     public static volatile boolean createFlywheelAutoEnable = true;
     public static volatile boolean createFlywheelShaderCompat = true;
+    public static volatile boolean createFlywheelGpuLeakFixes = true;
+    public static volatile boolean createFlywheelDynamicBufferUpdates = true;
     public static volatile int vertexBufferMaxRetainedMib = 16;
     public static volatile boolean vertexBufferAdaptiveTrimming = false;
     public static volatile int vertexBufferAggregateRetainedMib = 128;
@@ -173,6 +206,11 @@ public final class ClientOptimizationConfig {
         SORT_GEOMETRY_CACHE = chunks.sortGeometryCache;
         ADAPTIVE_CHUNK_BUDGET = chunks.adaptiveChunkBudget;
         FARSIGHT_CHUNK_BOUND = chunks.farsightChunkBound;
+        DISTANT_HORIZONS_UNLOAD_CLEANUP = chunks.distantHorizonsUnloadCleanup;
+        DISTANT_HORIZONS_MUTABLE_BUFFER_UPLOAD = chunks.distantHorizonsMutableBufferUpload;
+        TERRAIN_DRAW_BATCH_CACHE = chunks.terrainDrawBatchCache;
+        SHADOW_CHUNK_GRAPH_CACHE = chunks.shadowChunkGraphCache;
+        SHADOW_CHUNK_GRAPH_REFRESH_TICKS = chunks.shadowChunkGraphRefreshTicks;
 
         BackportSpec backports = new BackportSpec(builder, RENDER_BACKPORT_OPTIONS);
 
@@ -201,12 +239,16 @@ public final class ClientOptimizationConfig {
         SOUND_DISTANCE_CULLING = fastPaths.soundDistanceCulling;
         SOUND_CHANNEL_CULLING = fastPaths.soundChannelCulling;
         SKY_ANGLE_CACHING = fastPaths.skyAngleCaching;
+        BLOCK_ENTITY_RENDER_BOUNDS_CACHE = fastPaths.blockEntityRenderBoundsCache;
+        ENTITY_PASSENGER_FAST_PATH = fastPaths.entityPassengerFastPath;
         GpuSpec gpu = new GpuSpec(builder);
         GPU_ENTITY_MODELS = gpu.gpuEntityModels;
         GPU_PARTICLES = gpu.gpuParticles;
         GPU_ENTITY_MODELS_WITH_SHADERS = gpu.gpuEntityModelsWithShaders;
         GPU_PARTICLES_WITH_SHADERS = gpu.gpuParticlesWithShaders;
         GPU_ITEMS = gpu.gpuItems;
+        GPU_STATIC_ARMOR_VBOS = gpu.gpuStaticArmorVbos;
+        GPU_STATIC_GECKOLIB_VBOS = gpu.gpuStaticGeckolibVbos;
         EmptyRenderSkipSpec emptySkips = new EmptyRenderSkipSpec(builder);
         EMPTY_TOAST_RENDER_SKIP = emptySkips.emptyToastRenderSkip;
         EMPTY_DEBUG_RENDER_SKIP = emptySkips.emptyDebugRenderSkip;
@@ -240,6 +282,13 @@ public final class ClientOptimizationConfig {
         CREATE_SMART_RENDER_BOUNDS = create.createSmartRenderBounds;
         CREATE_FLYWHEEL_AUTO_ENABLE = create.createFlywheelAutoEnable;
         CREATE_FLYWHEEL_SHADER_COMPAT = create.createFlywheelShaderCompat;
+        CREATE_FLYWHEEL_GPU_LEAK_FIXES = create.createFlywheelGpuLeakFixes;
+        CREATE_FLYWHEEL_DYNAMIC_BUFFER_UPDATES = create.createFlywheelDynamicBufferUpdates;
+
+        VaultHuntersSpec vaultHunters = new VaultHuntersSpec(builder);
+        VAULT_HUD_BATCHING = vaultHunters.vaultHudBatching;
+        VAULT_HUD_DATA_CACHES = vaultHunters.vaultHudDataCaches;
+        VAULT_BLOCK_ENTITY_CACHES = vaultHunters.vaultBlockEntityCaches;
         SPEC = builder.build();
     }
 
@@ -462,6 +511,24 @@ public final class ClientOptimizationConfig {
         gpuItems = enabled;
     }
 
+    public static void setGpuStaticArmorVbos(boolean enabled) {
+        GPU_STATIC_ARMOR_VBOS.set(enabled);
+        GPU_STATIC_ARMOR_VBOS.save();
+        gpuStaticArmorVbos = enabled;
+        if (!enabled) {
+            StaticArmorVboRenderer.onConfigDisabled();
+        }
+    }
+
+    public static void setGpuStaticGeckolibVbos(boolean enabled) {
+        GPU_STATIC_GECKOLIB_VBOS.set(enabled);
+        GPU_STATIC_GECKOLIB_VBOS.save();
+        gpuStaticGeckolibVbos = enabled;
+        if (!enabled) {
+            StaticVboRegistry.onGeckoLibConfigDisabled();
+        }
+    }
+
     public static void setGpuParticles(boolean enabled) {
         GPU_PARTICLES.set(enabled);
         GPU_PARTICLES.save();
@@ -556,7 +623,16 @@ public final class ClientOptimizationConfig {
         indexOnlySorting = INDEX_ONLY_SORTING.get();
         sortGeometryCache = SORT_GEOMETRY_CACHE.get();
         farsightChunkBound = FARSIGHT_CHUNK_BOUND.get();
+        distantHorizonsUnloadCleanup = DISTANT_HORIZONS_UNLOAD_CLEANUP.get();
+        distantHorizonsMutableBufferUpload = DISTANT_HORIZONS_MUTABLE_BUFFER_UPLOAD.get();
         adaptiveChunkBudget = ADAPTIVE_CHUNK_BUDGET.get();
+        terrainDrawBatchCache = TERRAIN_DRAW_BATCH_CACHE.get();
+        shadowChunkGraphCache = SHADOW_CHUNK_GRAPH_CACHE.get();
+        shadowChunkGraphRefreshTicks = SHADOW_CHUNK_GRAPH_REFRESH_TICKS.get();
+        if (!terrainDrawBatchCache || compareMode) {
+            RegionDrawBatchCache.clearAll();
+        }
+        ShadowChunkGraphCache.invalidateAll();
         EnumMap<RenderBackportFeature, Boolean> backportValues =
                 new EnumMap<>(RenderBackportFeature.class);
         RENDER_BACKPORT_OPTIONS.forEach((feature, value) -> backportValues.put(feature, value.get()));
@@ -595,11 +671,21 @@ public final class ClientOptimizationConfig {
         soundDistanceCulling = SOUND_DISTANCE_CULLING.get();
         soundChannelCulling = SOUND_CHANNEL_CULLING.get();
         skyAngleCaching = SKY_ANGLE_CACHING.get();
+        blockEntityRenderBoundsCache = BLOCK_ENTITY_RENDER_BOUNDS_CACHE.get();
+        entityPassengerFastPath = ENTITY_PASSENGER_FAST_PATH.get();
         gpuEntityModels = GPU_ENTITY_MODELS.get();
         gpuParticles = GPU_PARTICLES.get();
         gpuEntityModelsWithShaders = GPU_ENTITY_MODELS_WITH_SHADERS.get();
         gpuParticlesWithShaders = GPU_PARTICLES_WITH_SHADERS.get();
         gpuItems = GPU_ITEMS.get();
+        gpuStaticArmorVbos = GPU_STATIC_ARMOR_VBOS.get();
+        gpuStaticGeckolibVbos = GPU_STATIC_GECKOLIB_VBOS.get();
+        if (!gpuStaticArmorVbos) {
+            StaticArmorVboRenderer.onConfigDisabled();
+        }
+        if (!gpuStaticGeckolibVbos) {
+            StaticVboRegistry.onGeckoLibConfigDisabled();
+        }
         emptyToastRenderSkip = EMPTY_TOAST_RENDER_SKIP.get();
         inactiveTutorialSkip = INACTIVE_TUTORIAL_SKIP.get();
         emptyDebugRenderSkip = EMPTY_DEBUG_RENDER_SKIP.get();
@@ -623,6 +709,11 @@ public final class ClientOptimizationConfig {
         createSmartRenderBounds = CREATE_SMART_RENDER_BOUNDS.get();
         createFlywheelAutoEnable = CREATE_FLYWHEEL_AUTO_ENABLE.get();
         createFlywheelShaderCompat = CREATE_FLYWHEEL_SHADER_COMPAT.get();
+        createFlywheelGpuLeakFixes = CREATE_FLYWHEEL_GPU_LEAK_FIXES.get();
+        createFlywheelDynamicBufferUpdates = CREATE_FLYWHEEL_DYNAMIC_BUFFER_UPDATES.get();
+        vaultHudBatching = VAULT_HUD_BATCHING.get();
+        vaultHudDataCaches = VAULT_HUD_DATA_CACHES.get();
+        vaultBlockEntityCaches = VAULT_BLOCK_ENTITY_CACHES.get();
     }
 
     private static Map<RenderBackportFeature, Boolean> defaultRenderBackportOptions() {

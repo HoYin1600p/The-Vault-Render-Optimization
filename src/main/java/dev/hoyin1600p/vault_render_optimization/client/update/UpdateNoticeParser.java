@@ -2,14 +2,20 @@ package dev.hoyin1600p.vault_render_optimization.client.update;
 
 import dev.hoyin1600p.vault_render_optimization.config.model.UpdateNotice;
 
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import org.apache.maven.artifact.versioning.ComparableVersion;
 
 public final class UpdateNoticeParser {
     private static final String CRITICAL_PREFIX = "[CRITICAL]";
     private static final String NORMAL_PREFIX = "[NORMAL]";
     private static final int MAX_MESSAGE_LENGTH = 96;
+    private static final Logger LOGGER = LogManager.getLogger(
+            UpdateNoticeParser.class
+    );
 
     private UpdateNoticeParser() {
     }
@@ -22,6 +28,15 @@ public final class UpdateNoticeParser {
             String displayName,
             String downloadUrl
     ) {
+        if (currentVersion != null && !isKnownVersion(currentVersion)) {
+            LOGGER.debug(
+                    "Skipping update notice for {}: current version '{}' is"
+                            + " unknown or an unexpanded placeholder",
+                    modId,
+                    currentVersion
+            );
+            return Optional.empty();
+        }
         if (currentVersion == null
                 || targetVersion == null
                 || new ComparableVersion(currentVersion).compareTo(
@@ -33,6 +48,14 @@ public final class UpdateNoticeParser {
         ParsedMessage parsedMessage = parseMessage(
                 findTargetMessage(targetVersion, changes)
         );
+        if (parsedMessage.severity() != UpdateNotice.Severity.CRITICAL) {
+            // A player who skipped a critical release still needs to hear about it, even
+            // when the newest release is a normal one: show the newest skipped critical one.
+            ParsedMessage skipped = newestSkippedCritical(currentVersion, targetVersion, changes);
+            if (skipped != null) {
+                parsedMessage = skipped;
+            }
+        }
         return Optional.of(new UpdateNotice(
                 modId,
                 displayName,
@@ -54,11 +77,43 @@ public final class UpdateNoticeParser {
             message = message.substring(NORMAL_PREFIX.length()).trim();
         }
 
-        if (message.length() > MAX_MESSAGE_LENGTH) {
-            message = message.substring(0, MAX_MESSAGE_LENGTH - 1).trim()
-                    + "…";
+        if (message.codePointCount(0, message.length()) > MAX_MESSAGE_LENGTH) {
+            int end = message.offsetByCodePoints(0, MAX_MESSAGE_LENGTH - 1);
+            message = message.substring(0, end).trim() + "…";
         }
         return new ParsedMessage(severity, message);
+    }
+
+    /**
+     * The newest critical message for a version after {@code current} and before
+     * {@code target}, or null when every skipped release was a normal one.
+     */
+    static ParsedMessage newestSkippedCritical(
+            String current,
+            String target,
+            Map<String, String> changes
+    ) {
+        if (changes == null || changes.isEmpty()) {
+            return null;
+        }
+        ComparableVersion comparableCurrent = new ComparableVersion(current);
+        ComparableVersion comparableTarget = new ComparableVersion(target);
+        ComparableVersion newest = null;
+        ParsedMessage found = null;
+        for (Map.Entry<String, String> entry : changes.entrySet()) {
+            ComparableVersion version = new ComparableVersion(entry.getKey());
+            if (version.compareTo(comparableCurrent) <= 0
+                    || version.compareTo(comparableTarget) >= 0
+                    || (newest != null && version.compareTo(newest) <= 0)) {
+                continue;
+            }
+            ParsedMessage parsed = parseMessage(entry.getValue());
+            if (parsed.severity() == UpdateNotice.Severity.CRITICAL) {
+                newest = version;
+                found = parsed;
+            }
+        }
+        return found;
     }
 
     private static String findTargetMessage(
@@ -84,7 +139,20 @@ public final class UpdateNoticeParser {
         if (value == null || value.isBlank()) {
             return "";
         }
-        return value.replaceAll("\\s+", " ").trim();
+        // Collapse whitespace first, then drop section-sign formatting codes
+        // (with their code character) and any remaining control characters.
+        return value.replaceAll("\\s+", " ")
+                .replaceAll("§.?", "")
+                .replaceAll("\\p{Cc}", "")
+                .trim();
+    }
+
+    static boolean isKnownVersion(String version) {
+        String trimmed = version.trim();
+        return !trimmed.isEmpty()
+                && !trimmed.contains("${")
+                && !trimmed.toUpperCase(Locale.ROOT).contains("NONE")
+                && Character.isDigit(trimmed.charAt(0));
     }
 
     private static boolean startsWithIgnoreCase(String value, String prefix) {

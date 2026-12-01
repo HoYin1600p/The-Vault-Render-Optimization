@@ -1,5 +1,6 @@
 package dev.hoyin1600p.vault_render_optimization.config.spec;
 
+import dev.hoyin1600p.vault_render_optimization.util.ConfigKeys;
 import dev.hoyin1600p.vault_render_optimization.util.ConfigSections;
 import net.minecraftforge.common.ForgeConfigSpec;
 
@@ -13,6 +14,8 @@ public final class CreateSpec {
     public final ForgeConfigSpec.BooleanValue createSmartRenderBounds;
     public final ForgeConfigSpec.BooleanValue createFlywheelAutoEnable;
     public final ForgeConfigSpec.BooleanValue createFlywheelShaderCompat;
+    public final ForgeConfigSpec.BooleanValue createFlywheelGpuLeakFixes;
+    public final ForgeConfigSpec.BooleanValue createFlywheelDynamicBufferUpdates;
 
     public CreateSpec(ForgeConfigSpec.Builder builder) {
         builder.push(ConfigSections.CREATE_RENDERING);
@@ -51,6 +54,20 @@ public final class CreateSpec {
                         "Unsupported or incomplete mod stacks ignore this option."
                 )
                 .define("flywheel_shader_compat", true);
+        this.createFlywheelGpuLeakFixes = builder
+                .comment(
+                        "Only with Flywheel/Create installed: delete Flywheel instance worlds, contraption worlds,",
+                        "ModelPool VBOs, and ArrayModelRenderer VAOs when dimensions unload, renderers reload,",
+                        "or contraptions expire. This is a leak fix and stays active in Compare Mode."
+                )
+                .define(ConfigKeys.CREATE_FLYWHEEL_GPU_LEAK_FIXES, true);
+        this.createFlywheelDynamicBufferUpdates = builder
+                .comment(
+                        "Only with Flywheel installed: allocate animated instance VBOs as DYNAMIC_DRAW and orphan-rewrite",
+                        "with GL_MAP_INVALIDATE_BUFFER_BIT instead of synchronous in-place GL_MAP_WRITE_BIT mapping.",
+                        "Prevents severe CPU/GPU stalls and driver shared-memory buildup on NVIDIA GPUs."
+                )
+                .define(ConfigKeys.CREATE_FLYWHEEL_DYNAMIC_BUFFER_UPDATES, true);
         builder.pop();
     }
 }

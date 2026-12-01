@@ -58,6 +58,41 @@ value chunk_updates.farsight_chunk_bound
   class: java.lang.Boolean
   default: true
   range: <none>
+value chunk_updates.distant_horizons_unload_cleanup
+  comment: Only with Distant Horizons installed: close DH generic render box groups (clouds/beacons) | when a client level unloads so their raw OpenGL VBOs are deleted, and drain DH's render-thread | buffer-deletion queue promptly even in dimensions where DH rendering is disabled. | This is a leak fix: Compare Mode does not affect it.
+  translationKey: null
+  restart: false
+  class: java.lang.Boolean
+  default: true
+  range: <none>
+value chunk_updates.distant_horizons_mutable_buffer_upload
+  comment: Only with Distant Horizons installed: override DH's OpenGL upload method from immutable | glBufferStorage (BUFFER_STORAGE) to mutable glBufferData (DATA). Workaround for NVIDIA | WDDM drivers that retain Dedicated VRAM slabs after destroying large glBufferStorage pools.
+  translationKey: null
+  restart: false
+  class: java.lang.Boolean
+  default: false
+  range: <none>
+value chunk_updates.terrain_draw_batch_cache
+  comment: On Embeddium: cache each render region's MultiDrawBatch per render pass (main and shadow) | with an exact IEEE-754 camera validity box derived from face-culling plane thresholds. | Invalidated automatically on chunk upload, unload, arena resize, or graph rebuild. | Bit-for-bit identical to rebuilding; applies live and frees cached buffers when turned off.
+  translationKey: null
+  restart: false
+  class: java.lang.Boolean
+  default: true
+  range: <none>
+value chunk_updates.shadow_chunk_graph_cache
+  comment: On Embeddium with Oculus shaders: swaps lastFogDistance properly between main and shadow passes | and reuses the shadow-pass chunk graph while the camera is stationary and no chunks changed, | refreshing immediately on camera movement, rotation, block/chunk edits, or /time set. | Applies live; Compare Mode disables it.
+  translationKey: null
+  restart: false
+  class: java.lang.Boolean
+  default: true
+  range: <none>
+value chunk_updates.shadow_chunk_graph_refresh_ticks
+  comment: How many game ticks between stationary shadow-pass chunk graph refreshes to track sun movement. | Movement, rotation, chunk loads/rebuilds, and /time jumps always refresh immediately. | Default 4 ticks (200 ms, ~0.06 degrees of sun motion). Only used when shadow_chunk_graph_cache is on. | Range: 1 ~ 20
+  translationKey: null
+  restart: false
+  class: java.lang.Object
+  default: 4
+  range: 1..20
 section modernfix_backports
 value modernfix_backports.chunkMeshing
   comment: Enable VRO's Chunk meshing backport when VRO owns it. | This option is evaluated during startup and requires a game restart. | VRO yields to the current VH Accelerator implementation and to an active ModernFix implementation.
@@ -342,6 +377,20 @@ value render_fast_paths.sky_angle_caching
   class: java.lang.Boolean
   default: true
   range: <none>
+value render_fast_paths.block_entity_render_bounds_cache
+  comment: Cache Forge's default BlockEntity.getRenderBoundingBox() result per (BlockState, Level) instead | of querying collision shapes and allocating AABBs for every visible block entity every frame. | Subclasses with custom bounds, shulker boxes, and moving pistons are untouched. Applies live.
+  translationKey: null
+  restart: false
+  class: java.lang.Boolean
+  default: true
+  range: <none>
+value render_fast_paths.entity_passenger_fast_path
+  comment: Replace vanilla's per-entity Stream allocation in Entity.hasIndirectPassenger with a direct loop. | Returns the exact same answer with zero allocations. Applies live.
+  translationKey: null
+  restart: false
+  class: java.lang.Boolean
+  default: true
+  range: <none>
 value render_fast_paths.gpu_entity_models
   comment: Expand entity model cubes on the GPU. Each model part reserves its vertices in the | vanilla entity buffer and a compute shader writes them into the uploaded vertex buffer right before | vanilla's own draw, with vanilla's exact float arithmetic (bit-for-bit self-test at startup). | Needs OpenGL 4.3 or the ARB compute extensions; pauses with an Oculus shader pack (see | gpu_entity_models_with_shaders), in Compare | Mode, on a failed self-test or mixin audit. /vro gpuentity status explains the current state.
   translationKey: null
@@ -372,6 +421,20 @@ value render_fast_paths.gpu_particles_with_shaders
   range: <none>
 value render_fast_paths.gpu_items
   comment: With gpu_entity_models active: solid and cutout block items (dropped, in frames, held) reserve their | vertices and the compute path writes them exactly as the installed item writer (Forge or Embeddium) | would (own self-test). Flat, translucent and glinting items always stay on the CPU.
+  translationKey: null
+  restart: false
+  class: java.lang.Boolean
+  default: false
+  range: <none>
+value render_fast_paths.gpu_static_armor_vbos
+  comment: Upload high-poly rigid armor model parts (Vault Hunters 3D armor transmogs and complex modded | armor above the cube threshold, plus enchanted glint overlays) once to GPU-resident vertex buffers | (VBOs) and draw them with uniform updates instead of rebuilding every quad on the CPU each frame. | Low-poly vanilla armor stays batched. Works standalone without OpenGL 4.3 compute shaders, with | or without Oculus shader packs. Off by default; test with the GPU benchmark.
+  translationKey: null
+  restart: false
+  class: java.lang.Boolean
+  default: false
+  range: <none>
+value render_fast_paths.gpu_static_geckolib_vbos
+  comment: Upload rigid GeckoLib 3 bones (Vault Hunters mobs, bosses, champions, and GeckoLib block entities) | once to GPU-resident VBOs when OpenGL 4.3 gpu_entity_models is off or unavailable (automatically | yields whenever gpu_entity_models is active so single-batch compute keeps full speed). Works with | or without Oculus shader packs. Off by default; test with the GPU benchmark.
   translationKey: null
   restart: false
   class: java.lang.Boolean
@@ -538,6 +601,42 @@ value create_rendering.auto_enable_flywheel_instancing
   range: <none>
 value create_rendering.flywheel_shader_compat
   comment: Keep Flywheel's instancing backend available with Oculus shaders. | Tested with Oculus 1.6.x, Rubidium/Embeddium, and Flywheel 0.6.11. | Unsupported or incomplete mod stacks ignore this option.
+  translationKey: null
+  restart: false
+  class: java.lang.Boolean
+  default: true
+  range: <none>
+value create_rendering.flywheel_gpu_leak_fixes
+  comment: Only with Flywheel/Create installed: delete Flywheel instance worlds, contraption worlds, | ModelPool VBOs, and ArrayModelRenderer VAOs when dimensions unload, renderers reload, | or contraptions expire. This is a leak fix and stays active in Compare Mode.
+  translationKey: null
+  restart: false
+  class: java.lang.Boolean
+  default: true
+  range: <none>
+value create_rendering.flywheel_dynamic_buffer_updates
+  comment: Only with Flywheel installed: allocate animated instance VBOs as DYNAMIC_DRAW and orphan-rewrite | with GL_MAP_INVALIDATE_BUFFER_BIT instead of synchronous in-place GL_MAP_WRITE_BIT mapping. | Prevents severe CPU/GPU stalls and driver shared-memory buildup on NVIDIA GPUs.
+  translationKey: null
+  restart: false
+  class: java.lang.Boolean
+  default: true
+  range: <none>
+section vault_hunters
+value vault_hunters.vault_hud_batching
+  comment: Batch Vault Hunters HUD bar artwork, durability bars, opaque HUD item icons, and HUD text | into isolated private draw buffers so Vault HUD elements render in a handful of draw calls | instead of dozens of separate flushes per frame. Also reuses a single scratch immediate buffer | for plain HUD text calls. Applies live; Compare Mode disables it.
+  translationKey: null
+  restart: false
+  class: java.lang.Boolean
+  default: true
+  range: <none>
+value vault_hunters.vault_hud_data_caches
+  comment: Cache unchanged Vault Hunters HUD data per game tick: bounty HUD lines, worn gear lists, | potion charge lookups, and styled HUD text widths. Applies live; Compare Mode disables it.
+  translationKey: null
+  restart: false
+  class: java.lang.Boolean
+  default: true
+  range: <none>
+value vault_hunters.vault_block_entity_caches
+  comment: Reduce per-frame allocations in Vault Hunters block entity renderers: caches God Altar | NBT titles for 20 ticks, reuses constant Vault Altar translation arrays and Complete labels, | and reuses a single stateless BrightnessCombiner across Vault Chests. Applies live.
   translationKey: null
   restart: false
   class: java.lang.Boolean

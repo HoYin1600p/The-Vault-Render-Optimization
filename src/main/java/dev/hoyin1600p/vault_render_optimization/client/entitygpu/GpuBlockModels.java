@@ -25,6 +25,7 @@ import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.core.Direction;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraftforge.client.model.data.EmptyModelData;
 import net.minecraftforge.client.model.data.IModelData;
 
 /**
@@ -44,6 +45,8 @@ public final class GpuBlockModels {
 
     private static final class Entry {
         final int generation;
+        final BlockState state;
+        final boolean emptyModelData;
         final List<?>[] lists = new List<?>[7];
         final BakedQuad[] quads;
         final ItemMesh mesh;
@@ -51,8 +54,11 @@ public final class GpuBlockModels {
         // Distinct sprites of the model, marked as drawn for Embeddium's animation tracking.
         final TextureAtlasSprite[] sprites;
 
-        Entry(int generation, List<?>[] lists, BakedQuad[] quads, ItemMesh mesh, int first) {
+        Entry(int generation, BlockState state, boolean emptyModelData, List<?>[] lists, BakedQuad[] quads,
+              ItemMesh mesh, int first) {
             this.generation = generation;
+            this.state = state;
+            this.emptyModelData = emptyModelData;
             System.arraycopy(lists, 0, this.lists, 0, 7);
             this.quads = quads;
             this.mesh = mesh;
@@ -99,23 +105,30 @@ public final class GpuBlockModels {
                                      int overlay, IModelData data) {
         if (oracleRunning || collecting) return false;
         ItemWriter active = writer();
-        if (active == null || !ClientOptimizationConfig.gpuItems || !GpuEntityModels.itemFrameActive()
+        if (active == null || !ClientOptimizationConfig.gpuItems
+                || !GpuEntityModels.itemFrameActive()
                 || !RenderSystem.isOnRenderThread() || consumer.getClass() != BufferBuilder.class) {
             return false;
         }
         GpuHoleBuilder builder = (GpuHoleBuilder) consumer;
         if (!builder.vro$canReserveItem()) return false;
         if (builder.vro$format() != DefaultVertexFormat.NEW_ENTITY && !GpuEntityModels.itemsIrisActive()) return false;
-        Entry entry;
-        collecting = true;
-        try {
-            for (int s = 0; s < 7; s++) {
-                RANDOM.setSeed(42L);
-                LISTS[s] = model.getQuads(state, s < 6 ? SIDES[s] : null, RANDOM, data);
+        Entry entry = CACHE.get(model);
+        int generation = GpuEntityModels.generation();
+        boolean fastHit = entry != null && entry.generation == generation
+                && entry.state == state && entry.emptyModelData && data == EmptyModelData.INSTANCE
+                && entry.gpu() && !GpuEntityModels.verifying();
+        if (!fastHit) {
+            collecting = true;
+            try {
+                for (int s = 0; s < 7; s++) {
+                    RANDOM.setSeed(42L);
+                    LISTS[s] = model.getQuads(state, s < 6 ? SIDES[s] : null, RANDOM, data);
+                }
+                entry = entry(model, state, data, active);
+            } finally {
+                collecting = false;
             }
-            entry = entry(model, state, data, active);
-        } finally {
-            collecting = false;
         }
         if (entry == null || !entry.gpu()) {
             MODELS_NOT_ELIGIBLE.incrementAndGet();
@@ -159,16 +172,16 @@ public final class GpuBlockModels {
         if (entry != null && entry.generation == generation) {
             // Every use: one model can return different lists for different states or model data in one frame.
             boolean same = true;
-            for (int s = 0; s < 7 && same; s++) same = entry.lists[s] == LISTS[s];
+            for (int s = 0; s < 7 && same; s++) same = sameQuads(entry.lists[s], LISTS[s]);
             if (same) return entry;
         }
         // Random-dependent models (weighted, multipart with random parts) would differ between the writers'
-        // generators: require every side's list to be the same object under another seed.
+        // generators: require every side's list to contain the exact same quad instances under another seed.
         List<BakedQuad> all = new ArrayList<>();
         boolean independent = true;
         for (int s = 0; s < 7; s++) {
             OTHER.setSeed(0x5EEDL + s);
-            if (model.getQuads(state, s < 6 ? SIDES[s] : null, OTHER, data) != LISTS[s]) independent = false;
+            if (!sameQuads(model.getQuads(state, s < 6 ? SIDES[s] : null, OTHER, data), LISTS[s])) independent = false;
             @SuppressWarnings("unchecked") List<BakedQuad> list = (List<BakedQuad>) LISTS[s];
             all.addAll(list);
         }
@@ -183,7 +196,8 @@ public final class GpuBlockModels {
             }
             first = GpuEntityModels.uploadItemMesh(mesh);
         }
-        entry = new Entry(generation, LISTS, all.toArray(new BakedQuad[0]), mesh, first);
+        entry = new Entry(generation, state, data == EmptyModelData.INSTANCE, LISTS, all.toArray(new BakedQuad[0]),
+                mesh, first);
         if (CACHE.size() >= CACHE_LIMIT) CACHE.clear();
         CACHE.put(model, entry);
         return entry;
@@ -191,6 +205,15 @@ public final class GpuBlockModels {
 
     public static void reset() {
         CACHE.clear();
+    }
+
+    static boolean sameQuads(List<?> a, List<?> b) {
+        if (a == b) return true;
+        if (a == null || b == null || a.size() != b.size()) return false;
+        for (int i = 0; i < a.size(); i++) {
+            if (a.get(i) != b.get(i)) return false;
+        }
+        return true;
     }
 
     /** Verify mode: the installed writer into a scratch builder begun like the target, compared with the reference. */

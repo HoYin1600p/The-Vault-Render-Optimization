@@ -1,5 +1,6 @@
 package dev.hoyin1600p.vault_render_optimization.config.spec;
 
+import dev.hoyin1600p.vault_render_optimization.util.ConfigKeys;
 import dev.hoyin1600p.vault_render_optimization.util.ConfigSections;
 import net.minecraftforge.common.ForgeConfigSpec;
 
@@ -10,6 +11,11 @@ public final class ChunkSpec {
     public final ForgeConfigSpec.BooleanValue sortGeometryCache;
     public final ForgeConfigSpec.BooleanValue adaptiveChunkBudget;
     public final ForgeConfigSpec.BooleanValue farsightChunkBound;
+    public final ForgeConfigSpec.BooleanValue distantHorizonsUnloadCleanup;
+    public final ForgeConfigSpec.BooleanValue distantHorizonsMutableBufferUpload;
+    public final ForgeConfigSpec.BooleanValue terrainDrawBatchCache;
+    public final ForgeConfigSpec.BooleanValue shadowChunkGraphCache;
+    public final ForgeConfigSpec.IntValue shadowChunkGraphRefreshTicks;
 
     public ChunkSpec(ForgeConfigSpec.Builder builder) {
         builder.push(ConfigSections.CHUNK_UPDATES);
@@ -46,6 +52,34 @@ public final class ChunkSpec {
                 "This is a leak fix: Compare Mode does not affect it, and VH Accelerator leaves this job to VRO,",
                 "so turning it off means nothing bounds Farsight's retained chunks until the level changes."
         ).define("farsight_chunk_bound", true);
+        this.distantHorizonsUnloadCleanup = builder.comment(
+                "Only with Distant Horizons installed: close DH generic render box groups (clouds/beacons)",
+                "when a client level unloads so their raw OpenGL VBOs are deleted, and drain DH's render-thread",
+                "buffer-deletion queue promptly even in dimensions where DH rendering is disabled.",
+                "This is a leak fix: Compare Mode does not affect it."
+        ).define(ConfigKeys.DISTANT_HORIZONS_UNLOAD_CLEANUP, true);
+        this.distantHorizonsMutableBufferUpload = builder.comment(
+                "Only with Distant Horizons installed: override DH's OpenGL upload method from immutable",
+                "glBufferStorage (BUFFER_STORAGE) to mutable glBufferData (DATA). Workaround for NVIDIA",
+                "WDDM drivers that retain Dedicated VRAM slabs after destroying large glBufferStorage pools."
+        ).define(ConfigKeys.DISTANT_HORIZONS_MUTABLE_BUFFER_UPLOAD, false);
+        this.terrainDrawBatchCache = builder.comment(
+                "On Embeddium: cache each render region's MultiDrawBatch per render pass (main and shadow)",
+                "with an exact IEEE-754 camera validity box derived from face-culling plane thresholds.",
+                "Invalidated automatically on chunk upload, unload, arena resize, or graph rebuild.",
+                "Bit-for-bit identical to rebuilding; applies live and frees cached buffers when turned off."
+        ).define(ConfigKeys.TERRAIN_DRAW_BATCH_CACHE, true);
+        this.shadowChunkGraphCache = builder.comment(
+                "On Embeddium with Oculus shaders: swaps lastFogDistance properly between main and shadow passes",
+                "and reuses the shadow-pass chunk graph while the camera is stationary and no chunks changed,",
+                "refreshing immediately on camera movement, rotation, block/chunk edits, or /time set.",
+                "Applies live; Compare Mode disables it."
+        ).define(ConfigKeys.SHADOW_CHUNK_GRAPH_CACHE, true);
+        this.shadowChunkGraphRefreshTicks = builder.comment(
+                "How many game ticks between stationary shadow-pass chunk graph refreshes to track sun movement.",
+                "Movement, rotation, chunk loads/rebuilds, and /time jumps always refresh immediately.",
+                "Default 4 ticks (200 ms, ~0.06 degrees of sun motion). Only used when shadow_chunk_graph_cache is on."
+        ).defineInRange(ConfigKeys.SHADOW_CHUNK_GRAPH_REFRESH_TICKS, 4, 1, 20);
         builder.pop();
     }
 }

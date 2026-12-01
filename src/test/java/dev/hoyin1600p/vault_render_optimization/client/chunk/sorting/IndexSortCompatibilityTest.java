@@ -13,7 +13,10 @@ import java.util.HexFormat;
 import org.junit.jupiter.api.Test;
 
 class IndexSortCompatibilityTest {
-    private static final String CUSTOM_JAR_SHA = "9B68D17A96314365E72A9A0DE966B6352C9BA6AB4DE5363C670861E5C655D520";
+    private static final java.util.Set<String> CUSTOM_JAR_SHAS = java.util.Set.of(
+            "9B68D17A96314365E72A9A0DE966B6352C9BA6AB4DE5363C670861E5C655D520",
+            "BFDE2F672818F62E7DDFCC7EA0425BA65D58DAF4752815C26FBC9C592ECD491A"
+    );
     private static final String CHUNK_BUILDER = IndexSortCompatibility.PREFIX + "render/chunk/compile/ChunkBuilder.class";
 
     private byte[] resource(String name) {
@@ -47,7 +50,8 @@ class IndexSortCompatibilityTest {
     @Test
     void exactCustomBuildPassesEveryExistingHashContract() throws Exception {
         String jar = customJar();
-        assertEquals(CUSTOM_JAR_SHA, sha256(Files.readAllBytes(Path.of(jar))), "not the inspected custom JAR");
+        String jarSha = sha256(Files.readAllBytes(Path.of(jar)));
+        assertTrue(CUSTOM_JAR_SHAS.contains(jarSha), "not an inspected custom JAR: " + jarSha);
         assertEquals("7F0AFD51E4D9A54CBFABF69553579640ADCFD7AC96CF71FCC917719E306B0A11",
                 sha256(entry(jar, CHUNK_BUILDER)));
         String shared = IndexSortCompatibility.blocker(ChunkUpdateBackend.EMBEDDIUM, path -> entry(jar, path));

@@ -22,6 +22,8 @@ public final class RenderFastPathSpec {
     public final ForgeConfigSpec.BooleanValue soundDistanceCulling;
     public final ForgeConfigSpec.BooleanValue soundChannelCulling;
     public final ForgeConfigSpec.BooleanValue skyAngleCaching;
+    public final ForgeConfigSpec.BooleanValue blockEntityRenderBoundsCache;
+    public final ForgeConfigSpec.BooleanValue entityPassengerFastPath;
 
     public RenderFastPathSpec(ForgeConfigSpec.Builder builder) {
         this.hudTextGeometry = builder.comment(
@@ -99,5 +101,14 @@ public final class RenderFastPathSpec {
                 "Cache ClientLevel.getTimeOfDay across calls within a single sky render pass.",
                 "Yields to BadOptimizations. Same visual output with or without shaders."
         ).define(ConfigKeys.SKY_ANGLE_CACHING, true);
+        this.blockEntityRenderBoundsCache = builder.comment(
+                "Cache Forge's default BlockEntity.getRenderBoundingBox() result per (BlockState, Level) instead",
+                "of querying collision shapes and allocating AABBs for every visible block entity every frame.",
+                "Subclasses with custom bounds, shulker boxes, and moving pistons are untouched. Applies live."
+        ).define(ConfigKeys.BLOCK_ENTITY_RENDER_BOUNDS_CACHE, true);
+        this.entityPassengerFastPath = builder.comment(
+                "Replace vanilla's per-entity Stream allocation in Entity.hasIndirectPassenger with a direct loop.",
+                "Returns the exact same answer with zero allocations. Applies live."
+        ).define(ConfigKeys.ENTITY_PASSENGER_FAST_PATH, true);
     }
 }

@@ -42,6 +42,10 @@ public final class FeatureToggleCommand {
                     () -> ClientOptimizationConfig.gpuParticlesWithShaders, ClientOptimizationConfig::setGpuParticlesWithShaders),
             new Feature("gpuparticles", ConfigKeys.GPU_PARTICLES,
                     () -> ClientOptimizationConfig.gpuParticles, ClientOptimizationConfig::setGpuParticles),
+            new Feature("gpustaticarmor", ConfigKeys.GPU_STATIC_ARMOR_VBOS,
+                    () -> ClientOptimizationConfig.gpuStaticArmorVbos, ClientOptimizationConfig::setGpuStaticArmorVbos),
+            new Feature("gpustaticgecko", ConfigKeys.GPU_STATIC_GECKOLIB_VBOS,
+                    () -> ClientOptimizationConfig.gpuStaticGeckolibVbos, ClientOptimizationConfig::setGpuStaticGeckolibVbos),
             new Feature("fastload", ConfigKeys.FASTLOAD_FRUSTUM_BYPASS,
                     () -> ClientOptimizationConfig.fastloadFrustumBypass, ClientOptimizationConfig::setFastloadFrustumBypass),
     };

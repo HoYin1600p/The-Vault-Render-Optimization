@@ -22,7 +22,7 @@ import org.junit.jupiter.api.Test;
 
 class UpdateManifestFetcherTest {
     private static final String DOWNLOAD_URL =
-            "https://www.curseforge.com/minecraft/mc-mods/vh-accelerator";
+            "https://www.curseforge.com/minecraft/mc-mods/vault-render-optimization";
     private HttpServer server;
 
     @BeforeEach
@@ -89,6 +89,76 @@ class UpdateManifestFetcherTest {
     }
 
     @Test
+    void rejectsAnOversizedBodyWithoutAContentLength() {
+        byte[] bytes = "x".repeat(262_145).getBytes(StandardCharsets.UTF_8);
+        server.createContext("/chunked", exchange -> {
+            exchange.sendResponseHeaders(200, 0);
+            try (var output = exchange.getResponseBody()) {
+                output.write(bytes);
+            } catch (IOException ignored) {
+                // The client may abort once the cap is exceeded.
+            }
+        });
+
+        CompletionException exception = assertThrows(
+                CompletionException.class,
+                () -> fetch("/chunked").join()
+        );
+
+        assertTrue(exception.getCause().getMessage().contains("exceeded"));
+    }
+
+    @Test
+    void rejectsADeclaredContentLengthOverTheLimitEarly() {
+        server.createContext("/declared", exchange -> {
+            exchange.sendResponseHeaders(200, 10_000_000L);
+            try (var output = exchange.getResponseBody()) {
+                output.write(new byte[1024]);
+                output.flush();
+                Thread.sleep(500L);
+            } catch (IOException | InterruptedException ignored) {
+                // The client is expected to hang up early.
+            }
+        });
+
+        CompletionException exception = assertThrows(
+                CompletionException.class,
+                () -> fetch("/declared").join()
+        );
+
+        assertTrue(exception.getCause().getMessage().contains("exceeded"));
+    }
+
+    @Test
+    void timesOutADrippingBody() {
+        server.createContext("/drip", exchange -> {
+            exchange.sendResponseHeaders(200, 0);
+            try (var output = exchange.getResponseBody()) {
+                for (int i = 0; i < 50; i++) {
+                    output.write('{');
+                    output.flush();
+                    Thread.sleep(100L);
+                }
+            } catch (IOException | InterruptedException ignored) {
+                // The client is expected to give up.
+            }
+        });
+
+        assertThrows(
+                CompletionException.class,
+                () -> UpdateManifestFetcher.fetch(
+                        uri("/drip"),
+                        "vault_render_optimization",
+                        "Vault Render Optimization",
+                        "1.0.11",
+                        "1.18.2",
+                        DOWNLOAD_URL,
+                        Duration.ofMillis(500L)
+                ).join()
+        );
+    }
+
+    @Test
     void propagatesAnAbruptConnectionFailure() {
         server.createContext("/closed", HttpExchange::close);
 
@@ -114,8 +184,8 @@ class UpdateManifestFetcherTest {
                 CompletionException.class,
                 () -> UpdateManifestFetcher.fetch(
                         uri("/stalled"),
-                        "vhaccelerator",
-                        "VH Accelerator",
+                        "vault_render_optimization",
+                        "Vault Render Optimization",
                         "1.0.11",
                         "1.18.2",
                         DOWNLOAD_URL,
@@ -129,8 +199,8 @@ class UpdateManifestFetcherTest {
     ) {
         return UpdateManifestFetcher.fetch(
                 uri(path),
-                "vhaccelerator",
-                "VH Accelerator",
+                "vault_render_optimization",
+                "Vault Render Optimization",
                 "1.0.11",
                 "1.18.2",
                 DOWNLOAD_URL

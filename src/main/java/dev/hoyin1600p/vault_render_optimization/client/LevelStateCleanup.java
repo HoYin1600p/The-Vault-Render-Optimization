@@ -1,10 +1,16 @@
 package dev.hoyin1600p.vault_render_optimization.client;
 
 import dev.hoyin1600p.vault_render_optimization.VaultRenderOptimization;
+import dev.hoyin1600p.vault_render_optimization.client.chunk.terrain.RegionDrawBatchCache;
+import dev.hoyin1600p.vault_render_optimization.client.chunk.terrain.ShadowChunkGraphCache;
+import dev.hoyin1600p.vault_render_optimization.client.create.CreateContraptionWorldCleanup;
+import dev.hoyin1600p.vault_render_optimization.client.create.FlywheelGpuCleanup;
+import dev.hoyin1600p.vault_render_optimization.client.staticvbo.StaticVboRegistry;
 import dev.hoyin1600p.vault_render_optimization.mixin.CreateAdditionEnergyNetworkManagerAccessor;
 import dev.hoyin1600p.vault_render_optimization.mixin.PowahCableNetAccessor;
 import dev.hoyin1600p.vault_render_optimization.mixin.VaultLootBeamsCacheAccessor;
 import dev.hoyin1600p.vault_render_optimization.util.ModIds;
+import net.minecraft.world.level.LevelAccessor;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.event.world.WorldEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
@@ -16,12 +22,26 @@ import java.util.Map;
 
 @Mod.EventBusSubscriber(modid = VaultRenderOptimization.MOD_ID, value = Dist.CLIENT)
 public final class LevelStateCleanup {
+    public static volatile Object cachedLearnedAbilities;
+
     private LevelStateCleanup() {
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onWorldUnload(WorldEvent.Unload event) {
-        Object world = event.getWorld();
+        LevelAccessor world = event.getWorld();
+        if (world == null || !world.isClientSide()) {
+            return;
+        }
+
+        cachedLearnedAbilities = null;
+        StaticVboRegistry.onLevelUnload();
+        RegionDrawBatchCache.clearAll();
+        ShadowChunkGraphCache.invalidateAll();
+
+        if (FlywheelGpuCleanup.shouldFixFlywheelLeaks() && ModList.get().isLoaded(ModIds.CREATE)) {
+            CreateContraptionWorldCleanup.clearFallbackMeshesOnUnload();
+        }
 
 
         if (ModList.get().isLoaded(ModIds.CREATE_ADDITION)) {

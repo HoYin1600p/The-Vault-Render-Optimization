@@ -1,27 +1,28 @@
 # The Vault Render Optimization
 
-**Client-side performance and stability for Vault Hunters: optional GPU entity, particle and item rendering with an in-game benchmark, a settings screen, faster Create contraptions, particles, terrain and storage displays.**
+**Client-side performance and GPU memory stability for Vault Hunters: Vault HUD batching, Embeddium terrain and Oculus shadow caches, Flywheel/Create and Distant Horizons VRAM leak fixes, optional GPU rendering with an in-game benchmark, a settings screen, and faster particles, chunks, and storage displays.**
 
-The Vault Render Optimization (VRO) is a Minecraft 1.18.2 Forge mod that cuts repeated client work while preserving normal models, textures, animations, effects, loot, and server gameplay. VRO can move a large share of entity, item and particle drawing work onto your graphics card, and version 1.0 adds an in-game benchmark that measures which of those GPU paths actually help your PC. VRO works with official and custom Vault Hunters packs, and its generic optimizations remain available when Vault Hunters is not installed.
+The Vault Render Optimization (VRO) is a Minecraft 1.18.2 Forge mod that cuts repeated client work and fixes long-session OpenGL VRAM leaks while preserving normal models, textures, animations, effects, loot, and server gameplay. VRO includes default-on optimizations for the Vault Hunters HUD, Embeddium terrain draw batches, Oculus shadow passes, Create/Flywheel, Distant Horizons unloads, particles, and storage displays, plus optional GPU rendering (compute shaders and static VBOs) with an in-game benchmark that measures which GPU paths actually help your PC. VRO works with official and custom Vault Hunters packs, and its generic optimizations remain available when Vault Hunters is not installed.
 
 VRO is client-side. The remote server does not need it.
 
 ## GPU rendering (opt-in)
 
-VRO writes repeated model vertices with a compute shader on your graphics card, straight into the buffer the game has just uploaded, instead of building them on the CPU. The result matches vanilla's exact output: every path passes a startup self-test, and `/vro gpuentity verify` compares the GPU output with vanilla's while you play. Nothing is hidden or skipped to gain speed.
+VRO offers two opt-in GPU rendering channels so you can move repeated model, item, armor, and particle vertex work onto your graphics card without changing visible output. Every compute path passes a startup self-test, and `/vro gpuentity verify` compares compute output with vanilla's while you play. Nothing is hidden or skipped to gain speed.
 
-Whether this helps depends on your CPU and graphics card, so since 1.0 the GPU paths are **off by default**. Turn them on in the GPU rendering tab, or run the GPU benchmark below and let it recommend them. Updating from 0.5 switches them off once; after that your choices are kept, and **Experimental** never turns them on.
+Whether GPU rendering helps depends on your CPU and graphics card, so all GPU paths are **off by default**. Turn them on in the GPU rendering tab, or run the GPU benchmark below and let it recommend them. **Experimental** never turns GPU switches on.
 
-*   **Entity models:** mobs, armor stands, armor, chests, beds, shulker boxes, signs, Vault Hunters' GeckoLib mobs (knights, bosses, pets and more), GeckoLib block entities, and Citadel models.
-*   **Items:** items on the ground, in item frames, held in hands and on armor stands, including flat items such as gems and loot. Whole block models drawn by block entities use the same path. Enchanted items stay on the CPU.
-*   **Particles:** billboard particles are written the same way. Every particle is still drawn.
-*   **Shader packs:** with an Oculus shader pack the GPU paths pause by default, because shader packs usually make the graphics card the bottleneck already. Players held back by a slower CPU can keep them on in the settings screen.
+*   **Compute-shader entity models (`gpu_entity_models`):** mobs, armor stands, armor, chests, beds, shulker boxes, signs, Vault Hunters' GeckoLib mobs (knights, bosses, pets and more), GeckoLib block entities, and Citadel models.
+*   **Compute-shader items (`gpu_items`):** items on the ground, in item frames, held in hands and on armor stands, including flat items such as gems and loot. Whole block models drawn by block entities use the same path. Enchanted items stay on the CPU.
+*   **Compute-shader particles (`gpu_particles`):** billboard particles are written the same way. Every particle is still drawn.
+*   **Static GPU VBOs for 3D armor & GeckoLib (`gpu_static_armor_vbos`, `gpu_static_geckolib_vbos`):** uploads high-poly rigid 3D armor transmogs (including enchanted glint overlays) and GeckoLib 3 bones once to GPU-resident vertex buffers and draws them via uniform updates. Works standalone without OpenGL 4.3 compute shaders, both with and without Oculus shader packs; `gpu_static_geckolib_vbos` automatically steps aside whenever `gpu_entity_models` is active.
+*   **Shader packs:** with an Oculus shader pack the compute paths pause by default, because shader packs usually make the graphics card the bottleneck already. Players held back by a slower CPU can keep them on in the settings screen, or use the static VBO paths which work directly with Oculus shaders.
 
-In test scenes this gave about +8-11% FPS in a crowded mob scene and about +50% with 192 GeckoLib mobs in view. Results depend on your hardware and scene. The GPU paths need OpenGL 4.3 (or the equivalent extensions) and switch themselves off on unsupported drivers, in Compare Mode, or when another mod changes the same rendering code; normal CPU rendering then takes over.
+In test scenes compute entity models gave about +8-11% FPS in a crowded mob scene and about +50% with 192 GeckoLib mobs in view. Results depend on your hardware and scene. The compute paths need OpenGL 4.3 (or the equivalent extensions) and switch themselves off on unsupported drivers, in Compare Mode, or when another mod changes the same rendering code; normal CPU rendering then takes over.
 
-## GPU benchmark (new in 1.0)
+## GPU benchmark
 
-The GPU rendering tab ends with a **Run GPU benchmark** button. It fills the view in front of you with a crowd only you can see (180 mobs, half of them Vault Hunters mobs, plus armour stands, dropped items and particles), then measures every GPU switch on and off and recommends a change only when the difference is bigger than the measured noise. When it finishes it lists the recommended changes with their FPS gains and saves them only if you choose **Apply**.
+The GPU rendering tab ends with a **Run GPU benchmark** button. It fills the view in front of you with a crowd only you can see (180 mobs, half of them Vault Hunters mobs, plus armour stands, dropped items and particles), then measures every GPU switch (compute and static VBO paths) on and off and recommends a change only when the difference is bigger than the measured noise. When it finishes it lists the recommended changes with their FPS gains and saves them only if you choose **Apply**.
 
 *   Takes about 5 minutes (up to 7 with a shader pack). You cannot move or look around until it ends; opening a menu pauses it.
 *   Stand somewhere safe, above a flat open area, facing empty space: the crowd appears in front of you.
@@ -29,7 +30,7 @@ The GPU rendering tab ends with a **Run GPU benchmark** button. It fills the vie
 
 ## Settings screen
 
-Every VRO setting now has an in-game screen, grouped into tabs: GPU rendering, Chunks & terrain, Entities & particles, Interface & HUD, Mod compatibility, ImmediatelyFast, Updates and Diagnostics.
+Every VRO setting has an in-game screen, grouped into tabs: GPU rendering, Chunks & terrain, Entities & particles, Interface & HUD, Vault Hunters, Mod compatibility, ImmediatelyFast, Updates and Diagnostics.
 
 *   Open it with a key you choose in **Options > Controls** under "The Vault Render Optimization" (unbound by default).
 *   Each setting has a short summary; click it to expand a plain-English explanation. Settings that need a restart are marked, and saving tells you which ones changed.
@@ -42,6 +43,8 @@ VRO can also check its update manifest in the background and show an update row 
 
 ## Vault Hunters improvements
 
+*   Batches Vault Hunters HUD bar artwork, durability bars, opaque HUD item icons, and HUD text into isolated private draw buffers so the Vault HUD draws in a handful of batches instead of dozens of separate flushes per frame.
+*   Caches unchanged per-tick Vault HUD data (bounty module lines, worn gear lists/durability/attributes, potion extra-charge scans, and styled HUD text widths) and caches God Altar NBT titles, Vault Altar slot arrays, and Vault Chest `BrightnessCombiner` instances (all live-configurable under the new **Vault Hunters** settings tab).
 *   Caches repeated Vault gear, armor, tool-model, ability HUD, durability, and damage-number work.
 *   Reduces repeated client render-event processing used by Vault lighting, biome colors, dimension effects, and end-of-level rendering.
 *   Defers unused Vault Loot Beams tooltip work and clears retained data when a world unloads.
@@ -51,7 +54,7 @@ VRO can also check its update manifest in the background and show an update row 
 
 Vault 22.0.0 build 7209, 3.22.0 build 7210, and 22.0.1 build 7237 now include several of these fixes themselves (the ability list, tool model, armor texture, spawner item, render-event caches, and empty-`ItemStack` entity-reference cleanup). On those builds VRO leaves them to Vault and keeps the rest; older Vault builds keep all of VRO's versions.
 
-## Create and shader improvements
+## Create, Flywheel, and shader improvements
 
 *   Divides large Create contraptions into render sections so off-screen pieces can be skipped without lowering model detail.
 *   Skips off-screen contraption actors and special block entities when it is safe to do so.
@@ -60,11 +63,16 @@ Vault 22.0.0 build 7209, 3.22.0 build 7210, and 22.0.1 build 7237 now include se
 *   Allows shader packs to provide dedicated Flywheel scene and shadow programs. When they are unavailable or fail to compile, VRO automatically retries its generated compatibility path and then falls back safely.
 *   Turns on Flywheel's instancing renderer for the current session when a pack ships it disabled, without changing Flywheel's own config file, while keeping its hardware and shader failure safeguards.
 *   Keeps Flywheel model formats synchronized across Oculus startup and resource-reload pipeline transitions.
+*   **GPU VRAM leak and NVIDIA stall fixes:** deletes Flywheel instance worlds, contraption worlds, `ModelPool` VBOs, and `ArrayModelRenderer` VAOs on world unload, reload, or contraption removal, and switches animated Flywheel instance buffers to non-stalling `DYNAMIC_DRAW` orphan-rewrites (`GL_MAP_INVALIDATE_BUFFER_BIT`) to eliminate NVIDIA WDDM `glMapBufferRange` stalls and shared GPU memory buildup.
 
 Use `/vro create status` to see the active Flywheel backend, shader path, and contraption-culling activity. Shader compatibility can be changed immediately with `/vro create shader_compat on|off|status`.
 
 ## General performance and memory
 
+*   **Embeddium terrain draw-batch cache:** caches each render region's `MultiDrawBatch` per pass (main and shadow) behind an exact camera validity box with automatic invalidation — bit-for-bit identical terrain drawing with less CPU overhead per frame.
+*   **Oculus shadow-pass chunk graph cache:** swaps `lastFogDistance` properly between main and shadow passes and reuses the shadow-pass chunk graph while the camera is stationary and no chunks change, refreshing immediately on camera movement, rotation, edits, or `/time` jumps (and periodically to track sun motion).
+*   **Distant Horizons unload cleanup (optional):** when Distant Horizons is installed, closes DH generic render box groups (clouds/beacons) on client level unload and drains DH's render-thread buffer-deletion queue promptly across Vault and dimension transitions. Also includes an opt-in `glBufferData` upload workaround for NVIDIA WDDM drivers.
+*   **Zero-allocation entity & block-entity fast paths:** caches Forge's default `BlockEntity.getRenderBoundingBox()` per `(BlockState, Level)` and replaces vanilla's per-entity `Stream` allocation in `Entity.hasIndirectPassenger` with a direct loop.
 *   Reduces client collision work around dense mob farms and rapid kill systems.
 *   Builds ordinary particle billboards from the camera basis, reuses Rubidium/Embeddium packed output, shares same-tick light results, and skips empty particle, toast, tutorial, debug, and renderer setup work without hiding visible effects.
 *   Makes particle-heavy moments such as Vault Hunters Nova bursts cheaper: collisions read each block once per tick instead of once per particle, dead particles are removed in one pass, particles share one random generator, and particle providers are looked up once. Every particle is kept.
@@ -96,7 +104,7 @@ VRO includes client-side guards for several known stale-state crashes, including
 
 VRO checks its repository-owned update manifest in the background and never downloads or installs files. When an allowed release is available, it can show a small coordinated main-menu row and an occasional in-world reminder linking to this official CurseForge page.
 
-Update checks are enabled by default, while displayed update types default to critical-only. Use `/vro updates all` to include normal release notices or `/vro updates off` to disable VRO's menu and chat notices immediately. Short timeouts, response limits, and fail-closed parsing keep network or manifest problems nonfatal. Rejoining, changing dimensions, or transferring servers does not repeat a reminder during the same Minecraft launch.
+Update checks are enabled by default (with bounded automatic retries on failed fetches), while displayed update types default to critical-only. Use `/vro updates all` to include normal release notices or `/vro updates off` to disable VRO's menu and chat notices immediately. Short timeouts, response limits, and fail-closed parsing keep network or manifest problems nonfatal. Rejoining, changing dimensions, or transferring servers does not repeat a reminder during the same Minecraft launch.
 
 ## Compatibility
 
@@ -107,7 +115,8 @@ Update checks are enabled by default, while displayed update types default to cr
 *   **Create shader path:** Create 0.5.1.i, Flywheel 0.6.11, Oculus 1.6.x, and supported Rubidium or Embeddium releases
 *   **Renderer-transfer baselines:** Embeddium 0.3.18/0.3.19 and Rubidium 0.5.6
 *   **Sophisticated Storage display path:** Sophisticated Storage 1.18.2-0.9.8.915 with Sophisticated Core 1.18.2-0.6.4.604
-*   **Oculus:** 1.6.4 and the 1.6.5, 1.6.7, 1.6.8, and 1.6.9 dh-compat builds
+*   **Oculus:** 1.6.4 and the 1.6.5, 1.6.7, 1.6.8, 1.6.9, and 1.6.10 dh-compat builds
+*   **Distant Horizons:** 3.3.5 (optional unload cleanup integration)
 *   **Settings screen:** Cloth Config 6.5.102 or newer (optional; only the screen needs it)
 
 Optional integrations load only when their target mod is present. VRO yields overlapping work when Entity Collision FPS Fix, BadOptimizations, Particle Core, Flerovium, or Better Fps - Render Distance is installed.

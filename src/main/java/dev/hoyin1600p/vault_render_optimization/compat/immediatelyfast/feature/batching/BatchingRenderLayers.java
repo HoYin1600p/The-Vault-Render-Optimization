@@ -53,7 +53,7 @@ public class BatchingRenderLayers {
     }, () -> {
         RenderSystem.disableDepthTest();
         RenderSystem.disableBlend();
-        RenderSystem.disableTexture();
+        RenderSystem.enableTexture();
     }));
 
     public static final Function<BlendFuncDepthFunc, RenderType> FILLED_QUAD = memoize(blendFuncDepthFunc -> new ImmediatelyFastRenderLayer("filled_quad", VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR, false, () -> {

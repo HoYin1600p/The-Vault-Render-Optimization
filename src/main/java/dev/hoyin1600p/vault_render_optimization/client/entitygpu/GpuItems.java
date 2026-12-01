@@ -14,6 +14,7 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.FloatBuffer;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -71,6 +72,69 @@ public final class GpuItems {
     /** Bounded: cleared when full; lists are keyed by identity (BakedQuad lists do not define equality usefully). */
     private static final int CACHE_LIMIT = 8192;
     private static final Map<List<BakedQuad>, Entry> CACHE = new IdentityHashMap<>();
+    /** Secondary content-identity cache for dynamic wrappers (e.g. Vault gear/tools) that allocate a fresh List per frame. */
+    private static final int CONTENT_CACHE_LIMIT = 4096;
+    private static final Map<QuadContentKey, Entry> CONTENT_CACHE = new HashMap<>();
+    private static final QuadContentKey CONTENT_PROBE = new QuadContentKey();
+
+    private static final class QuadContentKey {
+        private List<BakedQuad> liveList;
+        private BakedQuad[] quads;
+        private int length;
+        private int hash;
+
+        QuadContentKey() {
+        }
+
+        QuadContentKey(BakedQuad[] quads, int hash) {
+            this.quads = quads;
+            this.length = quads.length;
+            this.hash = hash;
+        }
+
+        void setProbe(List<BakedQuad> list) {
+            this.liveList = list;
+            this.quads = null;
+            int n = list.size();
+            this.length = n;
+            int h = 1;
+            for (int i = 0; i < n; i++) {
+                h = 31 * h + System.identityHashCode(list.get(i));
+            }
+            this.hash = h;
+        }
+
+        @Override
+        public int hashCode() {
+            return hash;
+        }
+
+        @Override
+        public boolean equals(Object obj) {
+            if (this == obj) return true;
+            if (!(obj instanceof QuadContentKey other)) return false;
+            if (this.hash != other.hash || this.length != other.length) return false;
+            if (this.quads != null && other.quads != null) {
+                for (int i = 0; i < this.length; i++) {
+                    if (this.quads[i] != other.quads[i]) return false;
+                }
+                return true;
+            }
+            if (this.liveList != null && other.quads != null) {
+                return same(other.quads, this.liveList);
+            }
+            if (this.quads != null && other.liveList != null) {
+                return same(this.quads, other.liveList);
+            }
+            if (this.liveList != null && other.liveList != null) {
+                for (int i = 0; i < this.length; i++) {
+                    if (this.liveList.get(i) != other.liveList.get(i)) return false;
+                }
+                return true;
+            }
+            return false;
+        }
+    }
 
 
     private static final float[] POSE = new float[16];
@@ -191,6 +255,15 @@ public final class GpuItems {
         int generation = GpuEntityModels.generation();
         // Every use: a dynamic model can refill one list with different quads between two stacks in a frame.
         if (entry != null && entry.generation == generation && same(entry.quads, quads)) return entry;
+        // Dynamic item wrappers (e.g. Vault gear/tools) allocate a fresh List holding the same BakedQuads each frame.
+        CONTENT_PROBE.setProbe(quads);
+        Entry byContent = CONTENT_CACHE.get(CONTENT_PROBE);
+        if (byContent != null && byContent.generation == generation) {
+            CONTENT_PROBE.liveList = null;
+            return byContent;
+        }
+        int contentHash = CONTENT_PROBE.hash;
+        CONTENT_PROBE.liveList = null;
         // Capture from the snapshot the entry keeps, so its quads and its mesh always agree.
         BakedQuad[] snapshot = quads.toArray(new BakedQuad[0]);
         ItemMesh mesh = ItemMeshCapture.capture(Arrays.asList(snapshot), active);
@@ -198,6 +271,8 @@ public final class GpuItems {
         entry = new Entry(generation, snapshot, mesh, first);
         if (CACHE.size() >= CACHE_LIMIT) CACHE.clear();
         CACHE.put(quads, entry);
+        if (CONTENT_CACHE.size() >= CONTENT_CACHE_LIMIT) CONTENT_CACHE.clear();
+        CONTENT_CACHE.put(new QuadContentKey(snapshot, contentHash), entry);
         return entry;
     }
 
@@ -212,6 +287,8 @@ public final class GpuItems {
     /** Resource reload (with the arena reset). */
     public static void reset() {
         CACHE.clear();
+        CONTENT_CACHE.clear();
+        CONTENT_PROBE.liveList = null;
     }
 
     // ---- verify: the installed writer is the oracle -----------------------------------------------

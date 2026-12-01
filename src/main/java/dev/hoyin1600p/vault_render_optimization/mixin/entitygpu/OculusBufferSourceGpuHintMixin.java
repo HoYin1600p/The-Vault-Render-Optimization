@@ -2,6 +2,7 @@ package dev.hoyin1600p.vault_render_optimization.mixin.entitygpu;
 
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import dev.hoyin1600p.vault_render_optimization.client.entitygpu.GpuEntityModels;
+import dev.hoyin1600p.vault_render_optimization.client.staticvbo.StaticVboRenderTypeHolder;
 import net.minecraft.client.renderer.RenderType;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
@@ -20,6 +21,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public abstract class OculusBufferSourceGpuHintMixin {
     @Inject(method = {"getBuffer", "m_6299_"}, at = @At("RETURN"), require = 0, remap = false)
     private void vro$hintSorting(RenderType renderType, CallbackInfoReturnable<VertexConsumer> cir) {
-        GpuEntityModels.hintSorting(cir.getReturnValue(), renderType.sortOnUpload);
+        VertexConsumer consumer = cir.getReturnValue();
+        GpuEntityModels.hintSorting(consumer, renderType.sortOnUpload);
+        StaticVboRenderTypeHolder.record(consumer, renderType);
     }
 }

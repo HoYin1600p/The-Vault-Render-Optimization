@@ -10,6 +10,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -19,6 +20,10 @@ import java.util.Map;
 
 @Mixin(value = BlockEntityRenderDispatcher.class, priority = 700)
 public abstract class BlockEntityRenderDispatcherMixin {
+    @Unique
+    private static final BlockEntityRenderer<?> VRO$NO_RENDERER = (blockEntity, partialTick, poseStack, bufferSource, packedLight, packedOverlay) -> {
+    };
+
     @Shadow
     private Map<BlockEntityType<?>, BlockEntityRenderer<?>> renderers;
 
@@ -36,11 +41,9 @@ public abstract class BlockEntityRenderDispatcherMixin {
         BlockEntityRenderer<?> renderer = holder.vro$getBlockEntityRenderer();
         if (renderer == null) {
             renderer = this.renderers.get(blockEntity.getType());
-            holder.vro$setBlockEntityRenderer(renderer);
+            holder.vro$setBlockEntityRenderer(renderer != null ? renderer : VRO$NO_RENDERER);
         }
-        if (renderer != null) {
-            cir.setReturnValue((BlockEntityRenderer) renderer);
-        }
+        cir.setReturnValue(renderer == VRO$NO_RENDERER ? null : (BlockEntityRenderer) renderer);
     }
 
     @Inject(method = "onResourceManagerReload", at = @At("TAIL"))

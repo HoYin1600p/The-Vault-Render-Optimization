@@ -22,16 +22,57 @@
  */
 package dev.hoyin1600p.vault_render_optimization.compat.immediatelyfast.injection.mixins.hud_batching.consumer;
 
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import dev.hoyin1600p.vault_render_optimization.client.hud.VaultHudBatchingHelper;
 import dev.hoyin1600p.vault_render_optimization.compat.immediatelyfast.feature.batching.BatchingBuffers;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.renderer.MultiBufferSource;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
+import org.spongepowered.asm.mixin.injection.Redirect;
 
 @Mixin(value = Font.class, priority = 1500)
 public abstract class MixinTextRenderer {
 
+    @Redirect(
+            method = {
+                    "drawInternal(Ljava/lang/String;FFILcom/mojang/math/Matrix4f;ZZ)I",
+                    "drawInternal(Lnet/minecraft/util/FormattedCharSequence;FFILcom/mojang/math/Matrix4f;Z)I"
+            },
+            at = @At(
+                    value = "INVOKE",
+                    target = "Lnet/minecraft/client/renderer/MultiBufferSource;immediate(Lcom/mojang/blaze3d/vertex/BufferBuilder;)Lnet/minecraft/client/renderer/MultiBufferSource$BufferSource;"
+            ),
+            require = 0
+    )
+    private MultiBufferSource.BufferSource vro$reuseFontImmediate(BufferBuilder builder) {
+        if (BatchingBuffers.TEXT_CONSUMER instanceof MultiBufferSource.BufferSource batched) {
+            return batched;
+        }
+        if (VaultHudBatchingHelper.isActive()) {
+            return VaultHudBatchingHelper.textBatch();
+        }
+        return VaultHudBatchingHelper.acquireScratchImmediate(builder);
+    }
+
+    @Redirect(
+            method = {
+                    "drawInternal(Ljava/lang/String;FFILcom/mojang/math/Matrix4f;ZZ)I",
+                    "drawInternal(Lnet/minecraft/util/FormattedCharSequence;FFILcom/mojang/math/Matrix4f;Z)I"
+            },
+            at = @At(
+                    value = "INVOKE",
+                    target = "Lnet/minecraft/client/renderer/MultiBufferSource$BufferSource;endBatch()V"
+            ),
+            require = 0
+    )
+    private void vro$finishOrDeferFontImmediate(MultiBufferSource.BufferSource bufferSource) {
+        if (bufferSource == BatchingBuffers.TEXT_CONSUMER || VaultHudBatchingHelper.isTextBatch(bufferSource)) {
+            return;
+        }
+        VaultHudBatchingHelper.finishScratchImmediate(bufferSource);
+    }
 
     @ModifyArg(method = "drawInternal(Ljava/lang/String;FFILcom/mojang/math/Matrix4f;ZZ)I", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/Font;drawInBatch(Ljava/lang/String;FFIZLcom/mojang/math/Matrix4f;Lnet/minecraft/client/renderer/MultiBufferSource;ZIIZ)I"))
     private MultiBufferSource renderTextIntoBuffer1(MultiBufferSource vertexConsumers) {

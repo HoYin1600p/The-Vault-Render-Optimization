@@ -28,8 +28,8 @@ loads and runs normally, and pressing the key prints a chat message saying that
 the settings can still be changed in the `.toml` file and with `/vro` commands.
 
 Settings are grouped into tabs by what they affect, not by `.toml` section:
-GPU rendering, Chunks & terrain, Entities & particles, Interface & HUD, Mod
-compatibility, ImmediatelyFast, Updates and Diagnostics. The ImmediatelyFast
+GPU rendering, Chunks & terrain, Entities & particles, Interface & HUD, Vault
+Hunters, Mod compatibility, ImmediatelyFast, Updates and Diagnostics. The ImmediatelyFast
 tab edits `config/vault_render_optimization-immediatelyfast.json`. Its
 cosmetic and debug-only options are under Diagnostics. The option
 `debug_only_and_not_recommended_disable_mod_conflict_handling` is not shown,

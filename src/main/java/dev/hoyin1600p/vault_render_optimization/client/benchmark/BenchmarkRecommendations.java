@@ -39,6 +39,13 @@ public final class BenchmarkRecommendations {
                 || on(states, ConfigKeys.GPU_PARTICLES_WITH_SHADERS)) {
             require(states, required, ConfigKeys.GPU_ENTITY_MODELS);
         }
+        // Static GeckoLib VBOs are a fallback when single-batch compute is off: when compute covers
+        // entities in the active shader mode, keep GeckoLib on compute rather than enabling a redundant path.
+        boolean computeCoversEntities = on(states, ConfigKeys.GPU_ENTITY_MODELS)
+                && (!shaders || on(states, ConfigKeys.GPU_ENTITY_MODELS_WITH_SHADERS));
+        if (computeCoversEntities && states.containsKey(ConfigKeys.GPU_STATIC_GECKOLIB_VBOS)) {
+            states.put(ConfigKeys.GPU_STATIC_GECKOLIB_VBOS, false);
+        }
         return new Resolved(states, required);
     }
 

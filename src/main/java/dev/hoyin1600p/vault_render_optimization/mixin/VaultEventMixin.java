@@ -34,7 +34,10 @@ public abstract class VaultEventMixin {
     protected Map<Integer, Map<Object, List<Consumer<Object>>>> listeners;
 
     @Unique
-    private volatile List<Consumer<Object>> vault_render_optimization$listenerSnapshot;
+    private static final Consumer<Object>[] VAULT_RENDER_OPTIMIZATION$EMPTY_LISTENERS = new Consumer[0];
+
+    @Unique
+    private volatile Consumer<Object>[] vault_render_optimization$listenerSnapshot;
 
     @Inject(method = "invoke", at = @At("HEAD"), cancellable = true)
     private void vault_render_optimization$invokeFromCachedSnapshot(Object data, CallbackInfoReturnable<Object> cir) {
@@ -48,9 +51,10 @@ public abstract class VaultEventMixin {
             return;
         }
 
-        for (Consumer<Object> listener : this.vault_render_optimization$getListenerSnapshot()) {
+        Consumer<Object>[] snapshot = this.vault_render_optimization$getListenerSnapshot();
+        for (int i = 0, len = snapshot.length; i < len; i++) {
             try {
-                listener.accept(data);
+                snapshot[i].accept(data);
             } catch (Exception exception) {
                 VaultRenderOptimization.LOGGER.error("A Vault event listener failed", exception);
             }
@@ -73,20 +77,36 @@ public abstract class VaultEventMixin {
 
     @Inject(
             method = "register(Ljava/lang/Object;Ljava/util/function/Consumer;I)Liskallia/vault/core/event/Event;",
-            at = @At("RETURN")
+            at = @At("RETURN"),
+            require = 0
     )
     private void vault_render_optimization$invalidateAfterRegister(Object owner, Consumer<Object> listener, int priority, CallbackInfoReturnable<Event> cir) {
-        this.vault_render_optimization$listenerSnapshot = null;
+        synchronized (this) {
+            this.vault_render_optimization$listenerSnapshot = null;
+        }
+    }
+
+    @Inject(
+            method = "addListener(Ljava/lang/Object;Ljava/util/function/Consumer;I)V",
+            at = @At("RETURN"),
+            require = 0
+    )
+    private void vault_render_optimization$invalidateAfterAddListener(Object owner, Consumer<Object> listener, int priority, org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
+        synchronized (this) {
+            this.vault_render_optimization$listenerSnapshot = null;
+        }
     }
 
     @Inject(method = "release", at = @At("RETURN"))
     private void vault_render_optimization$invalidateAfterRelease(Object owner, CallbackInfoReturnable<Event> cir) {
-        this.vault_render_optimization$listenerSnapshot = null;
+        synchronized (this) {
+            this.vault_render_optimization$listenerSnapshot = null;
+        }
     }
 
     @Unique
-    private List<Consumer<Object>> vault_render_optimization$getListenerSnapshot() {
-        List<Consumer<Object>> snapshot = this.vault_render_optimization$listenerSnapshot;
+    private Consumer<Object>[] vault_render_optimization$getListenerSnapshot() {
+        Consumer<Object>[] snapshot = this.vault_render_optimization$listenerSnapshot;
         if (snapshot != null) {
             return snapshot;
         }
@@ -103,9 +123,12 @@ public abstract class VaultEventMixin {
     }
 
     @Unique
-    private List<Consumer<Object>> vault_render_optimization$buildListenerSnapshot() {
+    private Consumer<Object>[] vault_render_optimization$buildListenerSnapshot() {
         List<Integer> priorities;
         synchronized (this.listeners) {
+            if (this.listeners.isEmpty()) {
+                return VAULT_RENDER_OPTIMIZATION$EMPTY_LISTENERS;
+            }
             priorities = new ArrayList<>(this.listeners.keySet());
         }
 
@@ -134,6 +157,9 @@ public abstract class VaultEventMixin {
             }
         }
 
-        return Collections.unmodifiableList(snapshot);
+        if (snapshot.isEmpty()) {
+            return VAULT_RENDER_OPTIMIZATION$EMPTY_LISTENERS;
+        }
+        return snapshot.toArray(new Consumer[0]);
     }
 }

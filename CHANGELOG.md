@@ -5,6 +5,39 @@ All notable changes to The Vault Render Optimization are recorded here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.0] - 2026-11-30
+
+Major performance and GPU memory stability release: Vault Hunters HUD batching and per-tick HUD/block-entity caches with a dedicated Vault Hunters settings tab, Embeddium terrain draw-batch caching and Oculus shadow-pass chunk graph caching, opt-in static GPU VBO rendering for 3D armor transmogs and GeckoLib models, Flywheel/Create and Distant Horizons OpenGL VRAM leak and NVIDIA stall fixes, zero-allocation entity/block-entity fast paths, and shared update-notifier retry parity.
+See [2.0.0 release notes](docs/releases/2.0.0.md) for the complete `v1.0.1...v2.0.0` technical diff, settings table, and verification summary.
+
+### Added
+
+- **Vault Hunters HUD batching, data caches, block-entity caches, and Settings tab (`[vault_hunters]`, default on, hot-configurable):**
+  - `vault_hunters.vault_hud_batching` batches Vault Hunters HUD bar artwork, durability bars, opaque HUD item icons, and HUD text into isolated private draw buffers and reuses a scratch immediate buffer for plain HUD text calls (yields in Compare Mode).
+  - `vault_hunters.vault_hud_data_caches` caches unchanged per-tick Vault HUD data (bounty HUD lines, worn gear lists/attributes/uses, potion extra-charge scans, and styled HUD text widths / comma formatting; yields in Compare Mode).
+  - `vault_hunters.vault_block_entity_caches` caches God Altar NBT titles for 20 ticks, reuses constant Vault Altar translation arrays and Complete labels, and shares a single stateless `BrightnessCombiner` across Vault Chests.
+  - Added a dedicated **Vault Hunters** tab to VRO's in-game settings screen.
+- **Embeddium terrain draw-batch cache & Oculus shadow-pass chunk graph cache (`[chunk_updates]`, default on, hot-configurable):**
+  - `chunk_updates.terrain_draw_batch_cache` caches each Embeddium render region's `MultiDrawBatch` per render pass (main and shadow) behind an exact IEEE-754 camera validity box derived from face-culling plane thresholds; automatically invalidates on chunk upload, unload, arena resize, or graph rebuild, produces bit-for-bit identical draw lists, and frees cached buffers when turned off.
+  - `chunk_updates.shadow_chunk_graph_cache` (with `shadow_chunk_graph_refresh_ticks`, default `4`, range `1–20`) properly swaps `lastFogDistance` between Oculus main and shadow passes and reuses the shadow-pass chunk graph while the camera is stationary and no chunks change, refreshing immediately on camera movement, rotation, block/chunk edits, or `/time` jumps (yields in Compare Mode).
+- **Opt-in static GPU VBO channel for 3D armor transmogs and GeckoLib (`[render_fast_paths]`, default off, hot-configurable, excluded from Experimental):**
+  - `render_fast_paths.gpu_static_armor_vbos` (`/vro feature gpustaticarmor on|off`) uploads high-poly rigid armor model parts (Vault Hunters 3D armor transmogs and complex modded armor above the cube threshold, plus enchanted glint overlays) once to GPU-resident VBOs while keeping low-poly vanilla armor batched. Works standalone without OpenGL 4.3 compute shaders, with or without Oculus shader packs.
+  - `render_fast_paths.gpu_static_geckolib_vbos` (`/vro feature gpustaticgecko on|off`) uploads rigid GeckoLib 3 bones (Vault Hunters mobs, bosses, champions, and GeckoLib block entities) once to GPU-resident VBOs when OpenGL 4.3 `gpu_entity_models` is off or unavailable (automatically yields whenever `gpu_entity_models` is active). Works with or without Oculus shader packs.
+  - Integrated both static VBO switches into the GPU benchmark (`GpuBenchmarkToggles` / `BenchmarkRecommendations`), testing them cleanly in isolation from compute shaders.
+- **Flywheel, Create & Distant Horizons GPU VRAM leak and NVIDIA stall fixes (`[create_rendering]` & `[chunk_updates]`, hot-configurable):**
+  - `create_rendering.flywheel_gpu_leak_fixes` (default on, stays active in Compare Mode): deletes Flywheel `InstanceWorld` and Create `ContraptionRenderingWorld` on world unload (`WorldAttached.invalidateWorld()`), deletes `ModelPool` VBOs in `InstancedMaterialGroup.delete()`, deletes VAOs in `ArrayModelRenderer.delete()`, and sweeps/invalidates dead contraptions.
+  - `create_rendering.flywheel_dynamic_buffer_updates` (default on): allocates animated Flywheel instance VBOs as `GL_DYNAMIC_DRAW` and orphan-rewrites with `GL_MAP_WRITE_BIT | GL_MAP_INVALIDATE_BUFFER_BIT` instead of synchronous in-place `GL_MAP_WRITE_BIT` mapping, eliminating NVIDIA WDDM `glMapBufferRange` pipeline stalls and shared-memory buildup.
+  - `chunk_updates.distant_horizons_unload_cleanup` (default on, stays active in Compare Mode): optional reflection-only integration for Distant Horizons that closes DH generic render box groups (clouds/beacons) on client level unload and drains DH's `RenderThreadTaskHandler` buffer-deletion queue promptly even in dimensions where DH rendering is disabled (such as Vaults).
+  - `chunk_updates.distant_horizons_mutable_buffer_upload` (default off, excluded from Experimental): optional driver workaround switching DH's vertex upload method from immutable `glBufferStorage` (`BUFFER_STORAGE`) to mutable `glBufferData` (`DATA`) for NVIDIA WDDM drivers that retain Dedicated VRAM slabs after destroying large `glBufferStorage` pools.
+- **General CPU render fast paths (`[render_fast_paths]`, default on, hot-configurable):**
+  - `render_fast_paths.block_entity_render_bounds_cache` caches Forge's default `BlockEntity.getRenderBoundingBox()` per `(BlockState, Level)` (subclasses with custom bounds, shulker boxes, and moving pistons untouched).
+  - `render_fast_paths.entity_passenger_fast_path` replaces vanilla's per-entity `Stream` allocation in `Entity.hasIndirectPassenger` with a zero-allocation direct loop.
+
+### Changed
+
+- **Update notifier parity:** aligned `UpdateManifestFetcher`, `UpdateNoticeParser`, `UpdateNoticeService`, and `UpdateRetryPolicy` with the shared Forge Update Notifier, adding bounded automatic retries (`30 s`, `2 min`, `10 min`) on failed manifest fetches.
+- **Renderer compatibility & GPU batch hardening:** added validated renderer support for Embeddium `0.3.19-git.5c02ff19+mc1.18.2`, tested alongside Oculus `1.6.10-dh-compat` and Distant Horizons `3.3.5`, and hardened GPU entity/item/block-model caching, buffer hints, and built-in ImmediatelyFast text/adapter hot paths.
+
 ## [1.0.1] - 2026-11-27
 
 Vault 22.0.x compatibility handoffs, GPU animated-item and edge-case fixes, plus new CPU/terrain/HUD/audio FPS optimizations.

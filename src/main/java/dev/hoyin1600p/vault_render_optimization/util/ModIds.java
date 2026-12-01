@@ -9,6 +9,7 @@ public final class ModIds {
     public static final String CODE_CHICKEN_LIB = "codechickenlib";
     public static final String CREATE = "create";
     public static final String CREATE_ADDITION = "createaddition";
+    public static final String DISTANT_HORIZONS = "distanthorizons";
     public static final String EMBEDDIUM = "embeddium";
     public static final String ENTITY_COLLISION_FPS_FIX = "entitycollisionfpsfix";
     public static final String EXORDIUM = "exordium";

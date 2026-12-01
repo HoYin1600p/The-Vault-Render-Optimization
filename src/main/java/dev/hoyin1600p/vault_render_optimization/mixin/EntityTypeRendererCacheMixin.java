@@ -11,8 +11,16 @@ import javax.annotation.Nullable;
 @Mixin(EntityType.class)
 public abstract class EntityTypeRendererCacheMixin implements CachedEntityRendererHolder {
     @Unique
+    private boolean vro$entityRendererCached;
+
+    @Unique
     @Nullable
     private EntityRenderer<?> vro$entityRenderer;
+
+    @Override
+    public boolean vro$isEntityRendererCached() {
+        return this.vro$entityRendererCached;
+    }
 
     @Override
     @Nullable
@@ -23,5 +31,12 @@ public abstract class EntityTypeRendererCacheMixin implements CachedEntityRender
     @Override
     public void vro$setEntityRenderer(@Nullable EntityRenderer<?> renderer) {
         this.vro$entityRenderer = renderer;
+        this.vro$entityRendererCached = true;
+    }
+
+    @Override
+    public void vro$clearEntityRendererCache() {
+        this.vro$entityRenderer = null;
+        this.vro$entityRendererCached = false;
     }
 }

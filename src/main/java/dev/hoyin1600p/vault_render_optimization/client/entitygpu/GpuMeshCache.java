@@ -44,23 +44,55 @@ final class GpuMeshCache {
 
     /** Exact content key: equal only when every word's bits are equal. */
     static final class MeshKey {
-        private final int[] bits;
-        private final int hash;
+        private int[] bits;
+        private int length;
+        private int hash;
 
         MeshKey(float[] data, int length) {
-            bits = new int[length];
-            for (int i = 0; i < length; i++) bits[i] = Float.floatToRawIntBits(data[i]);
-            hash = Arrays.hashCode(bits);
+            this.bits = new int[length];
+            this.length = length;
+            int h = 1;
+            for (int i = 0; i < length; i++) {
+                int w = Float.floatToRawIntBits(data[i]);
+                this.bits[i] = w;
+                h = 31 * h + w;
+            }
+            this.hash = h;
         }
 
         MeshKey(int[] data, int length) {
-            bits = Arrays.copyOf(data, length);
-            hash = Arrays.hashCode(bits);
+            this.bits = Arrays.copyOf(data, length);
+            this.length = length;
+            this.hash = hashRange(this.bits, length);
+        }
+
+        private MeshKey() {
+        }
+
+        void setProbe(int[] data, int length) {
+            this.bits = data;
+            this.length = length;
+            this.hash = hashRange(data, length);
+        }
+
+        MeshKey snapshot() {
+            return new MeshKey(this.bits, this.length);
+        }
+
+        private static int hashRange(int[] data, int length) {
+            int h = 1;
+            for (int i = 0; i < length; i++) {
+                h = 31 * h + data[i];
+            }
+            return h;
         }
 
         @Override
         public boolean equals(Object other) {
-            return other instanceof MeshKey key && key.hash == hash && Arrays.equals(key.bits, bits);
+            return other instanceof MeshKey key
+                    && key.hash == this.hash
+                    && key.length == this.length
+                    && Arrays.equals(key.bits, 0, key.length, this.bits, 0, this.length);
         }
 
         @Override
@@ -68,6 +100,9 @@ final class GpuMeshCache {
             return hash;
         }
     }
+
+    private static final MeshKey PROBE = new MeshKey();
+    private static int[] floatBitsScratch = new int[256];
 
     /**
      * Uploads a captured mesh to the arena (only while the path is active on the render thread).
@@ -78,14 +113,23 @@ final class GpuMeshCache {
         if (mesh.vertexCount() == 0) return 0;
         // Identical geometry reuses its arena range: renderers that build a new ModelPart every frame (or many
         // parts with the same cubes) would otherwise grow the arena without bound.
-        MeshKey key = new MeshKey(mesh.data(), mesh.vertexCount() * ModelMesh.FLOATS_PER_VERTEX);
-        Integer known = UPLOADED.get(key);
+        float[] data = mesh.data();
+        int length = mesh.vertexCount() * ModelMesh.FLOATS_PER_VERTEX;
+        if (floatBitsScratch.length < length) {
+            floatBitsScratch = new int[Math.max(length, floatBitsScratch.length * 2)];
+        }
+        int[] scratch = floatBitsScratch;
+        for (int i = 0; i < length; i++) {
+            scratch[i] = Float.floatToRawIntBits(data[i]);
+        }
+        PROBE.setProbe(scratch, length);
+        Integer known = UPLOADED.get(PROBE);
         if (known != null) {
             MESHES_SHARED.incrementAndGet();
             return known;
         }
         int first = backend.upload(mesh);
-        if (first >= 0) UPLOADED.put(key, first);
+        if (first >= 0) UPLOADED.put(PROBE.snapshot(), first);
         if (first < 0 && !arenaFullLogged) {
             arenaFullLogged = true;
             VaultRenderOptimization.LOGGER.warn("GPU entity models: mesh arena is full ({} vertices); "
@@ -101,14 +145,15 @@ final class GpuMeshCache {
      */
     public static int uploadItemMesh(ItemMesh mesh) {
         if (mesh.vertexCount() == 0) return 0;
-        MeshKey key = new MeshKey(mesh.words(), mesh.vertexCount() * ItemMesh.WORDS_PER_VERTEX);
-        Integer known = UPLOADED_ITEMS.get(key);
+        int length = mesh.vertexCount() * ItemMesh.WORDS_PER_VERTEX;
+        PROBE.setProbe(mesh.words(), length);
+        Integer known = UPLOADED_ITEMS.get(PROBE);
         if (known != null) {
             MESHES_SHARED.incrementAndGet();
             return known;
         }
         int first = backend.uploadItem(mesh);
-        if (first >= 0) UPLOADED_ITEMS.put(key, first);
+        if (first >= 0) UPLOADED_ITEMS.put(PROBE.snapshot(), first);
         if (first < 0 && !arenaFullLogged) {
             arenaFullLogged = true;
             VaultRenderOptimization.LOGGER.warn("GPU entity models: item arena is full; further new item models use the CPU path "

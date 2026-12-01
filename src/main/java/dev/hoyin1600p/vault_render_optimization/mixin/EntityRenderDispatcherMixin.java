@@ -34,20 +34,20 @@ public abstract class EntityRenderDispatcherMixin {
         }
 
         CachedEntityRendererHolder holder = (CachedEntityRendererHolder) (Object) entity.getType();
-        EntityRenderer<?> renderer = holder.vro$getEntityRenderer();
-        if (renderer == null) {
+        EntityRenderer<?> renderer;
+        if (holder.vro$isEntityRendererCached()) {
+            renderer = holder.vro$getEntityRenderer();
+        } else {
             renderer = this.renderers.get(entity.getType());
             holder.vro$setEntityRenderer(renderer);
         }
-        if (renderer != null) {
-            cir.setReturnValue((EntityRenderer) renderer);
-        }
+        cir.setReturnValue((EntityRenderer) renderer);
     }
 
     @Inject(method = "onResourceManagerReload", at = @At("TAIL"))
     private void vro$refreshRendererCache(ResourceManager resourceManager, CallbackInfo ci) {
         for (EntityType<?> entityType : Registry.ENTITY_TYPE) {
-            ((CachedEntityRendererHolder) (Object) entityType).vro$setEntityRenderer(null);
+            ((CachedEntityRendererHolder) (Object) entityType).vro$clearEntityRendererCache();
         }
         if (ClientOptimizationConfig.optimizationsEnabled()
                 && ClientOptimizationConfig.entityRendererCache) {
