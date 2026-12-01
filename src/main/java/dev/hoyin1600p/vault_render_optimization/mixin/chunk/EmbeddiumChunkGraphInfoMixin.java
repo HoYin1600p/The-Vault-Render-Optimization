@@ -23,7 +23,7 @@ public abstract class EmbeddiumChunkGraphInfoMixin {
     public abstract int getOriginZ();
 
     @Redirect(
-            method = "updateCullingState",
+            method = "updateCullingState(Lnet/minecraft/core/Direction;S)V",
             at = @At(
                     value = "FIELD",
                     target = "Lme/jellysquid/mods/sodium/client/render/chunk/graph/ChunkGraphInfo;visibilityData:J",

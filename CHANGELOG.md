@@ -5,6 +5,15 @@ All notable changes to The Vault Render Optimization are recorded here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.1] - 2026-11-30
+
+Compatibility fix for custom Embeddium `0.3.19-git.5c02ff19+mc1.18.2` builds where `ChunkGraphInfo.updateCullingState(Direction, short)` delegates to `updateCullingState(int, short)`.
+See [2.0.1 release notes](docs/releases/2.0.1.md) for full details.
+
+### Fixed
+
+- **Embeddium `ChunkGraphInfo` angle-occlusion mixin compatibility (`ChunkGraphVisibilityTarget`, `EmbeddiumChunkGraphInfoMixin`, `EmbeddiumChunkGraphInfoOrdinalMixin`):** VRO now probes `ChunkGraphInfo.class` bytecode at startup to select the exact `updateCullingState` overload that reads `visibilityData` — `(Direction, short)` on stock Embeddium `0.3.18` / older `0.3.19` builds, `(int, short)` on custom Embeddium `0.3.19-git.5c02ff19+mc1.18.2`, or failing closed (`NONE`) on unknown future Embeddium layouts instead of throwing a mixin `InjectionError` on world join.
+
 ## [2.0.0] - 2026-11-30
 
 Major performance and GPU memory stability release: Vault Hunters HUD batching and per-tick HUD/block-entity caches with a dedicated Vault Hunters settings tab, Embeddium terrain draw-batch caching and Oculus shadow-pass chunk graph caching, opt-in static GPU VBO rendering for 3D armor transmogs and GeckoLib models, Flywheel/Create and Distant Horizons OpenGL VRAM leak and NVIDIA stall fixes, zero-allocation entity/block-entity fast paths, and shared update-notifier retry parity.

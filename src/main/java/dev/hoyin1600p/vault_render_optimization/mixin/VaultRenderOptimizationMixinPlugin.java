@@ -18,6 +18,7 @@ import dev.hoyin1600p.vault_render_optimization.client.chunk.sorting.IndexSortCo
 import dev.hoyin1600p.vault_render_optimization.client.chunk.sorting.IndexSortState;
 import dev.hoyin1600p.vault_render_optimization.client.chunk.budget.AdaptiveBudgetState;
 import dev.hoyin1600p.vault_render_optimization.client.chunk.budget.AdaptiveBudgetCompatibility;
+import dev.hoyin1600p.vault_render_optimization.client.render.ChunkGraphVisibilityTarget;
 import dev.hoyin1600p.vault_render_optimization.renderertransfer.BootstrapRendererTransferConfig;
 import dev.hoyin1600p.vault_render_optimization.renderertransfer.RendererFamily;
 import dev.hoyin1600p.vault_render_optimization.renderertransfer.RendererFamilyDetector;
@@ -166,6 +167,7 @@ public final class VaultRenderOptimizationMixinPlugin implements IMixinConfigPlu
     private ChunkUpdateBackend chunkUpdateBackend = ChunkUpdateBackend.BLOCKED;
     private boolean indexSortCompatible;
     private boolean adaptiveBudgetCompatible;
+    private ChunkGraphVisibilityTarget.Target chunkGraphVisibilityTarget = ChunkGraphVisibilityTarget.Target.NONE;
 
     @Override
     public void onLoad(String mixinPackage) {
@@ -222,6 +224,14 @@ public final class VaultRenderOptimizationMixinPlugin implements IMixinConfigPlu
                 indexSortCompatible ? "AVAILABLE" : "BLOCKED", indexSortBlocker == null ? "bytecode verified" : indexSortBlocker);
         VaultRenderOptimization.LOGGER.info("Chunk-update deferral backend: {} (runtime config/Compare Mode apply)",
                 chunkUpdateBackend);
+        if (chunkUpdateBackend == ChunkUpdateBackend.EMBEDDIUM && !fleroviumLoaded && loadingModList != null) {
+            chunkGraphVisibilityTarget = ChunkGraphVisibilityTarget.detect(
+                    ClassBytes.read(loadingModList, ChunkGraphVisibilityTarget.CHUNK_GRAPH_INFO_CLASS)
+            );
+        } else {
+            chunkGraphVisibilityTarget = ChunkGraphVisibilityTarget.Target.NONE;
+        }
+        VaultRenderOptimization.LOGGER.info("Angle section occlusion target: {}", chunkGraphVisibilityTarget);
         VaultRenderOptimization.LOGGER.info(
                 "Sophisticated Storage rendering hooks: {} - {}",
                 sophisticatedStorageCompatible ? "AVAILABLE" : "BLOCKED",
@@ -311,9 +321,14 @@ public final class VaultRenderOptimizationMixinPlugin implements IMixinConfigPlu
         if (mixinClassName.endsWith(".chunk.EmbeddiumDeferredChunkUpdatesMixin")) {
             return chunkUpdateBackend == ChunkUpdateBackend.EMBEDDIUM;
         }
-        if (mixinClassName.endsWith(".chunk.EmbeddiumAngleOcclusionManagerMixin")
-                || mixinClassName.endsWith(".chunk.EmbeddiumChunkGraphInfoMixin")) {
-            return chunkUpdateBackend == ChunkUpdateBackend.EMBEDDIUM && !fleroviumLoaded;
+        if (mixinClassName.endsWith(".chunk.EmbeddiumAngleOcclusionManagerMixin")) {
+            return chunkGraphVisibilityTarget != ChunkGraphVisibilityTarget.Target.NONE;
+        }
+        if (mixinClassName.endsWith(".chunk.EmbeddiumChunkGraphInfoMixin")) {
+            return chunkGraphVisibilityTarget == ChunkGraphVisibilityTarget.Target.DIRECTION;
+        }
+        if (mixinClassName.endsWith(".chunk.EmbeddiumChunkGraphInfoOrdinalMixin")) {
+            return chunkGraphVisibilityTarget == ChunkGraphVisibilityTarget.Target.ORDINAL;
         }
         if (mixinClassName.endsWith(".chunk.RubidiumDeferredChunkUpdatesMixin")) {
             return chunkUpdateBackend == ChunkUpdateBackend.RUBIDIUM;

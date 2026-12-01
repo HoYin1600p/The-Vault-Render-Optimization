@@ -45,6 +45,7 @@
     "chunk.EmbeddiumAdaptiveBudgetMixin",
     "chunk.EmbeddiumAngleOcclusionManagerMixin",
     "chunk.EmbeddiumChunkGraphInfoMixin",
+    "chunk.EmbeddiumChunkGraphInfoOrdinalMixin",
     "chunk.terrain.EmbeddiumChunkRenderListGenMixin",
     "chunk.terrain.EmbeddiumRenderRegionCacheMixin",
     "chunk.terrain.EmbeddiumRenderRegionManagerInvalidateMixin",
