@@ -4,7 +4,7 @@
 [![Forge](https://img.shields.io/badge/Forge-40.3.11%2B-e04e39)](https://files.minecraftforge.net/net/minecraftforge/forge/index_1.18.2.html)
 [![Environment](https://img.shields.io/badge/Environment-Client-4b8bbe)](#requirements-and-support)
 [![License](https://img.shields.io/badge/License-AGPL--3.0--or--later-blue.svg)](LICENSE)
-[![Release](https://img.shields.io/badge/Release-2.0.1-2ea44f)](https://github.com/HoYin1600p/The-Vault-Render-Optimization/releases/tag/v2.0.1)
+[![Release](https://img.shields.io/badge/Release-2.0.2-2ea44f)](https://github.com/HoYin1600p/The-Vault-Render-Optimization/releases/tag/v2.0.2)
 
 The Vault Render Optimization (VRO) is a client-side Minecraft Forge 1.18.2
 mod that reduces repeated rendering and client simulation work and eliminates
@@ -249,7 +249,9 @@ VRO also repairs two deterministic stale client states:
   allowing the surrounding chunk update to finish;
 - Xaero's World Map validates and writes prepared cache regions under the same
   region lock. A queued save invalidated by newer map work is cleaned up and
-  skipped instead of crashing the client.
+  skipped instead of crashing the client. VRO checks the installed Xaero's
+  World Map at startup and uses the matching hook for 1.39.x or 1.47.0, and
+  leaves this guard off for an unrecognised Xaero version instead of failing.
 
 These guards are client-only and remain active in Compare Mode.
 
@@ -349,7 +351,7 @@ different pack files together.
 
 1. Stop Minecraft.
 2. Remove or disable every older VRO jar.
-3. Place `vault_render_optimization.2.0.1.jar` in the instance's `mods`
+3. Place `vault_render_optimization.2.0.2.jar` in the instance's `mods`
    directory.
 4. Keep only one active VRO jar.
 5. Remove Entity Collision FPS Fix only if you want VRO to own that same
@@ -435,6 +437,7 @@ The complete option and coexistence reference is in
 | [Sophisticated Storage rendering](docs/SOPHISTICATED_STORAGE.md) | Barrel display culling, quantity/fill fast paths, update filtering, and validation |
 | [Testing](docs/TESTING.md) | Compare Mode and repeatable benchmark procedure |
 | [Performance validation](docs/PERFORMANCE_VALIDATION.md) | Four-client measured results and limitations |
+| [Release notes 2.0.2](docs/releases/2.0.2.md) | Xaero's World Map `1.47.0` startup crash fix (cache-write guard signature detection) |
 | [Release notes 2.0.1](docs/releases/2.0.1.md) | Custom Embeddium `5c02ff19` angle-occlusion overload compatibility fix |
 | [Release notes 2.0.0](docs/releases/2.0.0.md) | Vault HUD batching, Embeddium/Oculus caches, static GPU VBOs, and Flywheel/DH GPU VRAM leak fixes |
 | [Release notes 1.0.1](docs/releases/1.0.1.md) | Vault 22.0.x handoffs, GPU/barrel fixes, angle occlusion, and sound culling |

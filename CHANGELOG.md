@@ -5,6 +5,15 @@ All notable changes to The Vault Render Optimization are recorded here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.2] - 2026-12-04
+
+Compatibility fix for Xaero's World Map `1.47.0`, which changed `LeveledRegion.saveCacheTextures` and crashed VRO `2.0.1` at startup.
+See [2.0.2 release notes](docs/releases/2.0.2.md) for full details.
+
+### Fixed
+
+- **Xaero's World Map `1.47.0` startup crash (`XaeroMapCacheWriteTarget`, `XaeroLeveledRegionThreeArgAccess`, `XaeroMapCacheWriteGuardThreeArgMixin`):** Xaero's World Map `1.47.0` changed `LeveledRegion.saveCacheTextures` from `(File, int)` to `(File, boolean, int)` and updated its `MapSaveLoad.run` call site, so VRO `2.0.1`'s stale cache-write guard failed to apply and crashed the game on startup. VRO now reads the installed `LeveledRegion` and `MapSaveLoad` bytecode at startup and selects `LEGACY_TWO_ARG` (e.g. `1.39.x`), `MODERN_THREE_ARG` (`1.47.0`, forwarding Xaero's new `debug` flag unchanged), or `NONE` (guard skipped with one warning) for missing, ambiguous, or unknown future layouts.
+
 ## [2.0.1] - 2026-11-30
 
 Compatibility fix for custom Embeddium `0.3.19-git.5c02ff19+mc1.18.2` builds where `ChunkGraphInfo.updateCullingState(Direction, short)` delegates to `updateCullingState(int, short)`.

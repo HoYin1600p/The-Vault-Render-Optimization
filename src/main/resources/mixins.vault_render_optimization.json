@@ -171,7 +171,9 @@
     "VaultLootBeamsCacheAccessor",
     "VaultLootBeamsLazyTooltipMixin",
     "XaeroLeveledRegionAccess",
-    "XaeroMapCacheWriteGuardMixin"
+    "XaeroLeveledRegionThreeArgAccess",
+    "XaeroMapCacheWriteGuardMixin",
+    "XaeroMapCacheWriteGuardThreeArgMixin"
   ],
   "injectors": {
     "defaultRequire": 1

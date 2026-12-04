@@ -19,6 +19,7 @@ import dev.hoyin1600p.vault_render_optimization.client.chunk.sorting.IndexSortSt
 import dev.hoyin1600p.vault_render_optimization.client.chunk.budget.AdaptiveBudgetState;
 import dev.hoyin1600p.vault_render_optimization.client.chunk.budget.AdaptiveBudgetCompatibility;
 import dev.hoyin1600p.vault_render_optimization.client.render.ChunkGraphVisibilityTarget;
+import dev.hoyin1600p.vault_render_optimization.client.xaero.XaeroMapCacheWriteTarget;
 import dev.hoyin1600p.vault_render_optimization.renderertransfer.BootstrapRendererTransferConfig;
 import dev.hoyin1600p.vault_render_optimization.renderertransfer.RendererFamily;
 import dev.hoyin1600p.vault_render_optimization.renderertransfer.RendererFamilyDetector;
@@ -142,9 +143,7 @@ public final class VaultRenderOptimizationMixinPlugin implements IMixinConfigPlu
             Map.entry("VaultMapKeybindMixin", ModIds.THE_VAULT),
             Map.entry("VaultNativeShaderUniformMixin", ModIds.THE_VAULT),
             Map.entry("VaultLootBeamsCacheAccessor", ModIds.VAULT_LOOT_BEAMS),
-            Map.entry("VaultLootBeamsLazyTooltipMixin", ModIds.VAULT_LOOT_BEAMS),
-            Map.entry("XaeroLeveledRegionAccess", ModIds.XAERO_WORLD_MAP),
-            Map.entry("XaeroMapCacheWriteGuardMixin", ModIds.XAERO_WORLD_MAP)
+            Map.entry("VaultLootBeamsLazyTooltipMixin", ModIds.VAULT_LOOT_BEAMS)
     );
 
     private LoadingModList loadingModList;
@@ -168,6 +167,16 @@ public final class VaultRenderOptimizationMixinPlugin implements IMixinConfigPlu
     private boolean indexSortCompatible;
     private boolean adaptiveBudgetCompatible;
     private ChunkGraphVisibilityTarget.Target chunkGraphVisibilityTarget = ChunkGraphVisibilityTarget.Target.NONE;
+    private XaeroMapCacheWriteTarget.Target xaeroMapCacheWriteTarget = XaeroMapCacheWriteTarget.Target.NONE;
+
+    public VaultRenderOptimizationMixinPlugin() {
+    }
+
+    VaultRenderOptimizationMixinPlugin(XaeroMapCacheWriteTarget.Target xaeroMapCacheWriteTarget) {
+        this.xaeroMapCacheWriteTarget = xaeroMapCacheWriteTarget == null
+                ? XaeroMapCacheWriteTarget.Target.NONE
+                : xaeroMapCacheWriteTarget;
+    }
 
     @Override
     public void onLoad(String mixinPackage) {
@@ -232,6 +241,37 @@ public final class VaultRenderOptimizationMixinPlugin implements IMixinConfigPlu
             chunkGraphVisibilityTarget = ChunkGraphVisibilityTarget.Target.NONE;
         }
         VaultRenderOptimization.LOGGER.info("Angle section occlusion target: {}", chunkGraphVisibilityTarget);
+        if (physicalClient && !modDiscoveryFailed && isModLoaded(ModIds.XAERO_WORLD_MAP) && loadingModList != null) {
+            String xaeroVersion = modVersion(ModIds.XAERO_WORLD_MAP);
+            try {
+                xaeroMapCacheWriteTarget = XaeroMapCacheWriteTarget.detect(
+                        ClassBytes.read(loadingModList, XaeroMapCacheWriteTarget.LEVELED_REGION_CLASS),
+                        ClassBytes.read(loadingModList, XaeroMapCacheWriteTarget.MAP_SAVE_LOAD_CLASS)
+                );
+                if (xaeroMapCacheWriteTarget == XaeroMapCacheWriteTarget.Target.NONE) {
+                    VaultRenderOptimization.LOGGER.warn(
+                            "Skipping Xaero World Map cache-write guard: installed Xaero World Map ({}) "
+                                    + "does not match a supported LeveledRegion.saveCacheTextures / MapSaveLoad.run layout",
+                            xaeroVersion
+                    );
+                } else {
+                    VaultRenderOptimization.LOGGER.info(
+                            "Xaero World Map cache-write guard target: {} (Xaero World Map {})",
+                            xaeroMapCacheWriteTarget,
+                            xaeroVersion
+                    );
+                }
+            } catch (RuntimeException failure) {
+                xaeroMapCacheWriteTarget = XaeroMapCacheWriteTarget.Target.NONE;
+                VaultRenderOptimization.LOGGER.warn(
+                        "Skipping Xaero World Map cache-write guard: could not inspect Xaero World Map ({}) bytecode",
+                        xaeroVersion,
+                        failure
+                );
+            }
+        } else {
+            xaeroMapCacheWriteTarget = XaeroMapCacheWriteTarget.Target.NONE;
+        }
         VaultRenderOptimization.LOGGER.info(
                 "Sophisticated Storage rendering hooks: {} - {}",
                 sophisticatedStorageCompatible ? "AVAILABLE" : "BLOCKED",
@@ -329,6 +369,14 @@ public final class VaultRenderOptimizationMixinPlugin implements IMixinConfigPlu
         }
         if (mixinClassName.endsWith(".chunk.EmbeddiumChunkGraphInfoOrdinalMixin")) {
             return chunkGraphVisibilityTarget == ChunkGraphVisibilityTarget.Target.ORDINAL;
+        }
+        if (mixinClassName.endsWith("." + XaeroMapCacheWriteTarget.LEGACY_ACCESS_MIXIN)
+                || mixinClassName.endsWith("." + XaeroMapCacheWriteTarget.LEGACY_GUARD_MIXIN)) {
+            return xaeroMapCacheWriteTarget == XaeroMapCacheWriteTarget.Target.LEGACY_TWO_ARG;
+        }
+        if (mixinClassName.endsWith("." + XaeroMapCacheWriteTarget.MODERN_ACCESS_MIXIN)
+                || mixinClassName.endsWith("." + XaeroMapCacheWriteTarget.MODERN_GUARD_MIXIN)) {
+            return xaeroMapCacheWriteTarget == XaeroMapCacheWriteTarget.Target.MODERN_THREE_ARG;
         }
         if (mixinClassName.endsWith(".chunk.RubidiumDeferredChunkUpdatesMixin")) {
             return chunkUpdateBackend == ChunkUpdateBackend.RUBIDIUM;

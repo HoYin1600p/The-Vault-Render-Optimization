@@ -1,11 +1,9 @@
 package dev.hoyin1600p.vault_render_optimization.mixin;
 
-import dev.hoyin1600p.vault_render_optimization.VaultRenderOptimization;
+import dev.hoyin1600p.vault_render_optimization.client.xaero.XaeroMapCacheWriteTarget;
 import java.io.File;
-import java.util.concurrent.atomic.AtomicBoolean;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
-import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Coerce;
 import org.spongepowered.asm.mixin.injection.Redirect;
@@ -13,9 +11,6 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 @Pseudo
 @Mixin(targets = "xaero.map.file.MapSaveLoad", remap = false)
 public abstract class XaeroMapCacheWriteGuardMixin {
-    @Unique
-    private static final AtomicBoolean vaultRenderOptimization$reportedStaleWrite = new AtomicBoolean();
-
     @Redirect(
             method = "run",
             at = @At(
@@ -33,16 +28,7 @@ public abstract class XaeroMapCacheWriteGuardMixin {
         synchronized (regionObject) {
             if (!region.vaultRenderOptimization$isAllCachePrepared()) {
                 region.vaultRenderOptimization$deleteBuffers();
-                if (vaultRenderOptimization$reportedStaleWrite.compareAndSet(false, true)) {
-                    VaultRenderOptimization.LOGGER.warn(
-                            "Skipped a stale Xaero map cache write after its region was invalidated; "
-                                    + "later occurrences will be logged at debug level"
-                    );
-                } else {
-                    VaultRenderOptimization.LOGGER.debug(
-                            "Skipped another stale Xaero map cache write after its region was invalidated"
-                    );
-                }
+                XaeroMapCacheWriteTarget.logStaleWriteSkipped();
                 return false;
             }
 

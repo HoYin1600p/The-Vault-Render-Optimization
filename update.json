@@ -11,10 +11,11 @@
     "1.0.0": "In-game GPU benchmark; GPU rendering is now opt-in",
     "1.0.1": "Vault 22.0.x compat, GPU/barrel fixes, angle occlusion & sound culling",
     "2.0.0": "[CRITICAL] Flywheel leak",
-    "2.0.1": "Embeddium 0.3.19-git.5c02ff19 angle-occlusion compatibility fix"
+    "2.0.1": "Embeddium 0.3.19-git.5c02ff19 angle-occlusion compatibility fix",
+    "2.0.2": "Xaero's World Map 1.47.0 startup crash fix"
   },
   "promos": {
-    "1.18.2-latest": "2.0.1",
-    "1.18.2-recommended": "2.0.1"
+    "1.18.2-latest": "2.0.2",
+    "1.18.2-recommended": "2.0.2"
   }
 }
