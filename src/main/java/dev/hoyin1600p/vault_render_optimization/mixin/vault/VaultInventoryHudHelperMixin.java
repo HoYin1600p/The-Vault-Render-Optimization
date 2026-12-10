@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.Lighting;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import dev.hoyin1600p.vault_render_optimization.client.hud.VaultHudBatchingHelper;
+import dev.hoyin1600p.vault_render_optimization.client.hud.VaultInventoryHudHelperTarget;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.block.model.ItemTransforms;
@@ -26,8 +27,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Pseudo
 @Mixin(targets = "iskallia.vault.client.render.hud.InventoryHudHelper", remap = false)
 public abstract class VaultInventoryHudHelperMixin {
-    private static final String RENDER_SCALED_GUI_ITEM =
-            "renderScaledGuiItem(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/world/item/ItemStack;IIZFLjava/lang/String;ZF)V";
+    private static final String RENDER_SCALED_GUI_ITEM = VaultInventoryHudHelperTarget.NINE_ARG_SELECTOR;
 
     @Inject(method = RENDER_SCALED_GUI_ITEM, at = @At("HEAD"), require = 0)
     private static void vro$beginScaledItem(
@@ -56,7 +56,7 @@ public abstract class VaultInventoryHudHelperMixin {
             AbstractTexture texture, boolean blur, boolean mipmap,
             PoseStack poseStack, ItemStack stack, int x, int y, boolean drawDecorations,
             float alpha, String countOverride, boolean grayscale, float grayscaleBrightness) {
-        if (VaultHudBatchingHelper.isActive() && !grayscale && alpha >= 0.999F) {
+        if (VaultHudBatchingHelper.canBatchScaledItem(grayscale, alpha)) {
             return;
         }
         texture.setFilter(blur, mipmap);
@@ -74,7 +74,7 @@ public abstract class VaultInventoryHudHelperMixin {
     private static void vro$skipPerItemFlatLighting(
             PoseStack poseStack, ItemStack stack, int x, int y, boolean drawDecorations,
             float alpha, String countOverride, boolean grayscale, float grayscaleBrightness) {
-        if (VaultHudBatchingHelper.isActive() && !grayscale && alpha >= 0.999F) {
+        if (VaultHudBatchingHelper.canBatchScaledItem(grayscale, alpha)) {
             return;
         }
         Lighting.setupForFlatItems();
@@ -92,7 +92,7 @@ public abstract class VaultInventoryHudHelperMixin {
     private static void vro$skipPerItem3DLighting(
             PoseStack poseStack, ItemStack stack, int x, int y, boolean drawDecorations,
             float alpha, String countOverride, boolean grayscale, float grayscaleBrightness) {
-        if (VaultHudBatchingHelper.isActive() && !grayscale && alpha >= 0.999F) {
+        if (VaultHudBatchingHelper.canBatchScaledItem(grayscale, alpha)) {
             return;
         }
         Lighting.setupFor3DItems();
@@ -126,7 +126,7 @@ public abstract class VaultInventoryHudHelperMixin {
             String countOverride,
             boolean grayscale,
             float grayscaleBrightness) {
-        if (VaultHudBatchingHelper.isActive() && !grayscale && alpha >= 0.999F) {
+        if (VaultHudBatchingHelper.canBatchScaledItem(grayscale, alpha)) {
             matrices.last().pose().load(RenderSystem.getModelViewMatrix());
             MultiBufferSource target = VaultHudBatchingHelper.itemBatch(model.usesBlockLight());
             itemRenderer.render(renderStack, transformType, leftHand, matrices, target,
@@ -183,28 +183,6 @@ public abstract class VaultInventoryHudHelperMixin {
             return;
         }
         ci.cancel();
-        int barWidth = stack.getBarWidth();
-        if (stack.getDamageValue() >= stack.getMaxDamage()) {
-            return;
-        }
-        int barColor = stack.getBarColor();
-        int barX = (int) (x + 2.0F * scale);
-        int barY = (int) (y + 13.0F * scale);
-        int bgW = (int) (13.0F * scale);
-        int bgH = (int) (2.0F * scale);
-        int fillW = (int) (barWidth * scale);
-        int fillH = (int) (1.0F * scale);
-        VaultHudBatchingHelper.addUsesBarQuads(
-                poseStack.last().pose(),
-                barX,
-                barY,
-                bgW,
-                bgH,
-                fillW,
-                fillH,
-                (barColor >> 16) & 255,
-                (barColor >> 8) & 255,
-                barColor & 255
-        );
+        VaultHudBatchingHelper.batchUsesBar(poseStack, stack, x, y, scale);
     }
 }

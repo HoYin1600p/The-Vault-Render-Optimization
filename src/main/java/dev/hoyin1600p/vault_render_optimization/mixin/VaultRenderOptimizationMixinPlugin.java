@@ -7,6 +7,7 @@ import dev.hoyin1600p.vault_render_optimization.backport.RenderBackportFeature;
 import dev.hoyin1600p.vault_render_optimization.backport.RenderBackportCompatibility;
 import dev.hoyin1600p.vault_render_optimization.backport.RenderBackportOwnershipRegistry;
 import dev.hoyin1600p.vault_render_optimization.client.entitygpu.GpuEntityAudit;
+import dev.hoyin1600p.vault_render_optimization.client.hud.VaultInventoryHudHelperTarget;
 import dev.hoyin1600p.vault_render_optimization.client.particle.ParticleOptimizationState;
 import dev.hoyin1600p.vault_render_optimization.client.particle.ParticleCollisionState;
 import dev.hoyin1600p.vault_render_optimization.client.particle.ParticleMixinSelection;
@@ -128,7 +129,6 @@ public final class VaultRenderOptimizationMixinPlugin implements IMixinConfigPlu
             Map.entry("VaultHudBarArtMixin", ModIds.THE_VAULT),
             Map.entry("VaultHudEntriesBatchingMixin", ModIds.THE_VAULT),
             Map.entry("VaultHudWornGearMixin", ModIds.THE_VAULT),
-            Map.entry("VaultInventoryHudHelperMixin", ModIds.THE_VAULT),
             Map.entry("VaultPotionChargesMixin", ModIds.THE_VAULT),
             Map.entry("VaultTextUtilMixin", ModIds.THE_VAULT),
             Map.entry("ISpawnerRendererMixin", ModIds.ISPAWNER),
@@ -168,6 +168,8 @@ public final class VaultRenderOptimizationMixinPlugin implements IMixinConfigPlu
     private boolean adaptiveBudgetCompatible;
     private ChunkGraphVisibilityTarget.Target chunkGraphVisibilityTarget = ChunkGraphVisibilityTarget.Target.NONE;
     private XaeroMapCacheWriteTarget.Target xaeroMapCacheWriteTarget = XaeroMapCacheWriteTarget.Target.NONE;
+    private VaultInventoryHudHelperTarget.Target vaultInventoryHudHelperTarget =
+            VaultInventoryHudHelperTarget.Target.NONE;
 
     public VaultRenderOptimizationMixinPlugin() {
     }
@@ -176,6 +178,15 @@ public final class VaultRenderOptimizationMixinPlugin implements IMixinConfigPlu
         this.xaeroMapCacheWriteTarget = xaeroMapCacheWriteTarget == null
                 ? XaeroMapCacheWriteTarget.Target.NONE
                 : xaeroMapCacheWriteTarget;
+    }
+
+    static VaultRenderOptimizationMixinPlugin forVaultInventoryHudHelperTarget(
+            VaultInventoryHudHelperTarget.Target vaultInventoryHudHelperTarget) {
+        VaultRenderOptimizationMixinPlugin plugin = new VaultRenderOptimizationMixinPlugin();
+        plugin.vaultInventoryHudHelperTarget = vaultInventoryHudHelperTarget == null
+                ? VaultInventoryHudHelperTarget.Target.NONE
+                : vaultInventoryHudHelperTarget;
+        return plugin;
     }
 
     @Override
@@ -271,6 +282,37 @@ public final class VaultRenderOptimizationMixinPlugin implements IMixinConfigPlu
             }
         } else {
             xaeroMapCacheWriteTarget = XaeroMapCacheWriteTarget.Target.NONE;
+        }
+        if (physicalClient && !modDiscoveryFailed && isModLoaded(ModIds.THE_VAULT) && loadingModList != null) {
+            try {
+                byte[] hudHelperBytes = ClassBytes.read(
+                        loadingModList, VaultInventoryHudHelperTarget.INVENTORY_HUD_HELPER_CLASS);
+                vaultInventoryHudHelperTarget = VaultInventoryHudHelperTarget.detect(hudHelperBytes);
+                if (hudHelperBytes == null) {
+                    VaultRenderOptimization.LOGGER.info(
+                            "Vault HUD item batching target: NONE (InventoryHudHelper not present)"
+                    );
+                } else if (vaultInventoryHudHelperTarget == VaultInventoryHudHelperTarget.Target.NONE) {
+                    VaultRenderOptimization.LOGGER.warn(
+                            "Skipping Vault HUD item batching: InventoryHudHelper.renderScaledGuiItem does not "
+                                    + "match a supported 9-arg or 10-arg layout"
+                    );
+                } else {
+                    VaultRenderOptimization.LOGGER.info(
+                            "Vault HUD item batching target: {}",
+                            vaultInventoryHudHelperTarget
+                    );
+                }
+            } catch (RuntimeException failure) {
+                vaultInventoryHudHelperTarget = VaultInventoryHudHelperTarget.Target.NONE;
+                VaultRenderOptimization.LOGGER.warn(
+                        "Skipping Vault HUD item batching: could not inspect InventoryHudHelper bytecode",
+                        failure
+                );
+            }
+        } else {
+            vaultInventoryHudHelperTarget = VaultInventoryHudHelperTarget.Target.NONE;
+            VaultRenderOptimization.LOGGER.debug("Vault HUD item batching target: NONE (probe skipped)");
         }
         VaultRenderOptimization.LOGGER.info(
                 "Sophisticated Storage rendering hooks: {} - {}",
@@ -377,6 +419,12 @@ public final class VaultRenderOptimizationMixinPlugin implements IMixinConfigPlu
         if (mixinClassName.endsWith("." + XaeroMapCacheWriteTarget.MODERN_ACCESS_MIXIN)
                 || mixinClassName.endsWith("." + XaeroMapCacheWriteTarget.MODERN_GUARD_MIXIN)) {
             return xaeroMapCacheWriteTarget == XaeroMapCacheWriteTarget.Target.MODERN_THREE_ARG;
+        }
+        if (mixinClassName.endsWith("." + VaultInventoryHudHelperTarget.NINE_ARG_MIXIN)) {
+            return vaultInventoryHudHelperTarget == VaultInventoryHudHelperTarget.Target.NINE_ARG;
+        }
+        if (mixinClassName.endsWith("." + VaultInventoryHudHelperTarget.TEN_ARG_MIXIN)) {
+            return vaultInventoryHudHelperTarget == VaultInventoryHudHelperTarget.Target.TEN_ARG;
         }
         if (mixinClassName.endsWith(".chunk.RubidiumDeferredChunkUpdatesMixin")) {
             return chunkUpdateBackend == ChunkUpdateBackend.RUBIDIUM;

@@ -5,6 +5,15 @@ All notable changes to The Vault Render Optimization are recorded here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.3] - 2026-12-10
+
+Compatibility fix for Vault Hunters `3.22.2` (`the_vault 3.22.2.7276`) and Vault Hunters Remastered `4.0.2` (`the_vault 22.0.1-remastered.7271+` / `22.0.2-remastered.7275`), which added a 10-argument `int tintRgb` overload to `InventoryHudHelper.renderScaledGuiItem` while keeping full backward compatibility with older Vault Hunters builds.
+See [2.0.3 release notes](docs/releases/2.0.3.md) for full details.
+
+### Fixed
+
+- **Vault Hunters `3.22.2` / `Remastered 4.0.2` HUD item batching compatibility (`VaultInventoryHudHelperTarget`, `VaultInventoryHudHelperTintMixin`, `VaultHudBatchingHelper`):** Vault Hunters `7271+` (`22.0.1-remastered.7271`, `22.0.2-remastered.7275`, `3.22.2.7276`) added a 10-argument `InventoryHudHelper.renderScaledGuiItem(..., int tintRgb)` overload and redirected the 9-argument overload to delegate to it, bypassing VRO `2.0.2`'s HUD item batching redirects. VRO now probes `InventoryHudHelper.class` bytecode at startup (verifying all six redirected call sites appear exact-once) and selects `NINE_ARG` (`3.22.0`–`3.22.1` / `22.0.0`–`22.0.1-remastered.7249`), `TEN_ARG` (`7271+` / `3.22.2` / `Remastered 4.0.2`, bypassing batching whenever `(tintRgb & 0xFFFFFF) != 0xFFFFFF` so custom tinted item icons render through Vault's native tint path), or `NONE` (fail closed with one warning) on unsupported builds such as `3.21.77` or unrecognized future layouts.
+
 ## [2.0.2] - 2026-12-04
 
 Compatibility fix for Xaero's World Map `1.47.0`, which changed `LeveledRegion.saveCacheTextures` and crashed VRO `2.0.1` at startup.

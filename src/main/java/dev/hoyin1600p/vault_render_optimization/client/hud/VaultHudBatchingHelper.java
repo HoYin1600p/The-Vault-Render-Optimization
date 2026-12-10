@@ -33,6 +33,7 @@ import net.minecraft.world.item.ItemStack;
 public final class VaultHudBatchingHelper {
     private static final float BAR_ATLAS_WIDTH = 128.0F;
     private static final float BAR_ATLAS_HEIGHT = 256.0F;
+    private static final int WHITE_TINT_RGB = 0xFFFFFF;
 
     private static final List<PendingDecoration> PENDING_DECORATIONS = new ArrayList<>(16);
 
@@ -59,6 +60,18 @@ public final class VaultHudBatchingHelper {
 
     public static boolean isActive() {
         return active;
+    }
+
+    public static boolean canBatchScaledItem(boolean grayscale, float alpha) {
+        return active && !grayscale && alpha >= 0.999F;
+    }
+
+    public static boolean canBatchScaledItem(boolean grayscale, float alpha, int tintRgb) {
+        return canBatchScaledItem(grayscale, alpha) && isWhiteTintRgb(tintRgb);
+    }
+
+    static boolean isWhiteTintRgb(int tintRgb) {
+        return (tintRgb & WHITE_TINT_RGB) == WHITE_TINT_RGB;
     }
 
     public static void beginFrame() {
@@ -191,6 +204,32 @@ public final class VaultHudBatchingHelper {
 
         emitColoredQuad(usesBarBuilder, matrix, barX, barY, bgW, bgH, 0, 0, 0, 255);
         emitColoredQuad(usesBarBuilder, matrix, barX, barY, fillW, fillH, r, g, b, 255);
+    }
+
+    public static void batchUsesBar(PoseStack poseStack, ItemStack stack, int x, int y, float scale) {
+        int barWidth = stack.getBarWidth();
+        if (stack.getDamageValue() >= stack.getMaxDamage()) {
+            return;
+        }
+        int barColor = stack.getBarColor();
+        int barX = (int) (x + 2.0F * scale);
+        int barY = (int) (y + 13.0F * scale);
+        int bgW = (int) (13.0F * scale);
+        int bgH = (int) (2.0F * scale);
+        int fillW = (int) (barWidth * scale);
+        int fillH = (int) (1.0F * scale);
+        addUsesBarQuads(
+                poseStack.last().pose(),
+                barX,
+                barY,
+                bgW,
+                bgH,
+                fillW,
+                fillH,
+                (barColor >> 16) & 255,
+                (barColor >> 8) & 255,
+                barColor & 255
+        );
     }
 
     private static void emitColoredQuad(
