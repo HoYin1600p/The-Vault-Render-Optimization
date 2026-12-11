@@ -626,20 +626,16 @@ public final class VaultRenderOptimizationMixinPlugin implements IMixinConfigPlu
     }
 
     private Set<String> vaultAbsorbedFixes() {
-        Set<String> absorbed = new java.util.TreeSet<>();
-        for (String mixin : VaultUpstreamFixes.MARKERS.keySet()) {
-            try {
-                if (VaultUpstreamFixes.absorbed(mixin, path -> ClassBytes.read(loadingModList, path))) {
-                    absorbed.add(mixin);
-                }
-            } catch (RuntimeException failure) {
-                VaultRenderOptimization.LOGGER.debug("Could not read Vault's class for {}; keeping VRO's fix", mixin, failure);
-            }
-        }
+        String vaultVersion = modVersion(ModIds.THE_VAULT);
+        Set<String> absorbed = VaultUpstreamFixes.absorbedFixes(vaultVersion);
         if (!absorbed.isEmpty()) {
-            VaultRenderOptimization.LOGGER.info("The Vault already ships these fixes; leaving them to Vault: {}", absorbed);
+            VaultRenderOptimization.LOGGER.info(
+                    "The Vault ({}) already ships these fixes; leaving them to Vault: {}",
+                    vaultVersion,
+                    absorbed
+            );
         }
-        return Set.copyOf(absorbed);
+        return absorbed;
     }
 
     private byte[] resourceBytes(String path) {

@@ -1,50 +1,77 @@
 package dev.hoyin1600p.vault_render_optimization.util;
 
-import java.nio.charset.StandardCharsets;
+import java.util.Collections;
 import java.util.Map;
-import java.util.function.Function;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.function.Predicate;
 
 /**
- * VRO fixes that Vault now ships itself. Each mixin steps aside when the named Vault class has the
- * marker that only the fixed builds have, so older Vault builds keep VRO's fix. Detection reads
- * bytecode, never the version string.
+ * VRO fixes that Vault now ships itself. Each mixin steps aside based on {@code the_vault}'s Forge
+ * mod version ({@code 1.18.2-22.0.x-remastered.<build>} or {@code 1.18.2-3.22.x.<build>}), never
+ * by scanning Vault {@code .class} files, so older Vault builds keep VRO's fix.
  */
 public final class VaultUpstreamFixes {
-    /** A Vault class resource and a constant-pool string that only the fixed builds contain. */
-    public record Marker(String vaultClass, String text) {
-        boolean presentIn(byte[] classBytes) {
-            return classBytes != null
-                    && new String(classBytes, StandardCharsets.ISO_8859_1).contains(text);
-        }
-    }
-
-    public static final Map<String, Marker> MARKERS = Map.of(
-            // Vault 22.0.0+: listeners cached in firing order, cleared on every add and release.
-            "VaultEventMixin", new Marker("iskallia/vault/core/event/Event.class", "orderedListeners"),
-            // Vault 7209+: learned-ability list cached and invalidated on update.
-            "ClientAbilityDataMixin", new Marker("iskallia/vault/client/data/ClientAbilityData.class",
-                    "learnedAbilitiesOutdated"),
-            // Vault 7209+: tool model locations built once, gear read through GearDataCache.
-            "ToolItemRendererMixin", new Marker("iskallia/vault/item/render/ToolItemRenderer.class", "HEAD_MODELS"),
-            // Vault 7209+: armour texture cached on the render path, gear reads go through GearDataCache.
-            "VaultArmorItemMixin", new Marker("iskallia/vault/item/gear/VaultArmorItem.class", "cachedArmourTexture"),
-            // Vault 7209+: one armour layer factory per model, as VRO did.
-            "VaultArmorRenderPropertiesMixin", new Marker(
-                    "iskallia/vault/gear/renderer/VaultArmorRenderProperties.class", "layerFactoryFor"),
-            // Vault 7209+: its own spawner mixin cancels renderEntity, the only caller VRO hooks.
-            "ISpawnerRendererMixin", new Marker("iskallia/vault/mixin/MixinSpawnerBlockRenderer.class",
-                    "cullLikeEveryOtherBlockEntity"),
-            // Vault 7237+: MixinItemStack cancels setEntityRepresentation for every empty stack.
-            "EmptyItemStackEntityReferenceMixin", new Marker("iskallia/vault/mixin/MixinItemStack.class",
-                    "keepEmptyStacksFreeOfEntityLinks")
+    public static final Map<String, Predicate<VaultVersion>> FIXES = Map.of(
+            // Vault 22.0.0-remastered+ / 3.22.0+: listeners cached in firing order.
+            "VaultEventMixin", VaultVersion::hasCachedEventListeners,
+            // Vault 22.0.0-remastered.7209+ / 3.22.0+ / Wold's 3.21.77+: learned-ability list cached.
+            "ClientAbilityDataMixin", VaultVersion::hasCachedLearnedAbilities,
+            // Vault 22.0.0-remastered.7209+ / 3.22.0+: tool model locations built once via GearDataCache.
+            "ToolItemRendererMixin", VaultVersion::hasRenderCaches7209,
+            // Vault 22.0.0-remastered.7209+ / 3.22.0+: armour texture cached on the render path.
+            "VaultArmorItemMixin", VaultVersion::hasRenderCaches7209,
+            // Vault 22.0.0-remastered.7209+ / 3.22.0+: one armour layer factory per model.
+            "VaultArmorRenderPropertiesMixin", VaultVersion::hasRenderCaches7209,
+            // Vault 7209 through 22.0.1 / 3.22.1: Vault's MixinSpawnerBlockRenderer culls spawners
+            // (removed in 22.0.2 / 3.22.2 when Vault replaced iSpawner with native Vault spawners).
+            "ISpawnerRendererMixin", VaultVersion::hasISpawnerRendererCull,
+            // Vault 22.0.1-remastered.7237+ / 3.22.1.7237+ (3.22.2+): MixinItemStack guards empty stacks.
+            "EmptyItemStackEntityReferenceMixin", VaultVersion::hasEmptyItemStackEntityFix
     );
+
+    public static final Set<String> TRACKED_MIXINS = Collections.unmodifiableSet(FIXES.keySet());
 
     private VaultUpstreamFixes() {
     }
 
-    /** Whether Vault already ships the fix for {@code mixinSimpleName}; unreadable classes mean no. */
-    public static boolean absorbed(String mixinSimpleName, Function<String, byte[]> vaultClassBytes) {
-        Marker marker = MARKERS.get(mixinSimpleName);
-        return marker != null && marker.presentIn(vaultClassBytes.apply(marker.vaultClass()));
+    /** Whether Vault at {@code rawVaultVersion} already ships the fix for {@code mixinSimpleName}. */
+    public static boolean absorbed(String mixinSimpleName, String rawVaultVersion) {
+        return VaultVersion.parse(rawVaultVersion)
+                .map(version -> absorbed(mixinSimpleName, version))
+                .orElse(false);
+    }
+
+    /** Whether {@code version} already ships the fix for {@code mixinSimpleName}. */
+    public static boolean absorbed(String mixinSimpleName, VaultVersion version) {
+        if (mixinSimpleName == null || version == null) {
+            return false;
+        }
+        Predicate<VaultVersion> predicate = FIXES.get(mixinSimpleName);
+        return predicate != null && predicate.test(version);
+    }
+
+    /** Returns every VRO mixin simple name whose fix is already shipped by {@code rawVaultVersion}. */
+    public static Set<String> absorbedFixes(String rawVaultVersion) {
+        Optional<VaultVersion> parsed = VaultVersion.parse(rawVaultVersion);
+        if (parsed.isEmpty()) {
+            return Set.of();
+        }
+        return absorbedFixes(parsed.get());
+    }
+
+    /** Returns every VRO mixin simple name whose fix is already shipped by {@code version}. */
+    public static Set<String> absorbedFixes(VaultVersion version) {
+        if (version == null) {
+            return Set.of();
+        }
+        Set<String> absorbed = new TreeSet<>();
+        for (Map.Entry<String, Predicate<VaultVersion>> entry : FIXES.entrySet()) {
+            if (entry.getValue().test(version)) {
+                absorbed.add(entry.getKey());
+            }
+        }
+        return Set.copyOf(absorbed);
     }
 }
