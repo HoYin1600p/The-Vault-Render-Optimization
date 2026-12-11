@@ -8,14 +8,18 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.hoyin1600p.vault_render_optimization.client.config.ui.VroVaultSettingsState.BenchmarkAction;
 import dev.hoyin1600p.vault_render_optimization.client.config.ui.VroVaultSettingsState.SearchableText;
 import dev.hoyin1600p.vault_render_optimization.client.config.ui.VroVaultSettingsState.ValidationResult;
+import dev.hoyin1600p.vault_render_optimization.client.update.UpdateNoticeService;
 import dev.hoyin1600p.vault_render_optimization.config.ConfigSettingCatalog;
 import dev.hoyin1600p.vault_render_optimization.config.ConfigSettingCatalog.Category;
 import dev.hoyin1600p.vault_render_optimization.config.ConfigSettingCatalog.Setting;
 import dev.hoyin1600p.vault_render_optimization.config.ConfigSettingStore;
 import dev.hoyin1600p.vault_render_optimization.config.model.ParticleBillboardOwner;
+import dev.hoyin1600p.vault_render_optimization.config.model.UpdateNotice;
 import java.util.HashMap;
+import java.util.IllegalFormatException;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
@@ -204,5 +208,53 @@ class VroVaultSettingsScreenStateTest {
         assertTrue(VroVaultSettingsState.requiresArenaMessage(List.of(headroom)));
         assertFalse(VroVaultSettingsState.requiresArenaMessage(List.of(compare, gpu)));
         assertNotEquals(divisor, headroom);
+    }
+
+    @Test
+    void updateBadgeFormatsCriticalAndNormalNoticesAndValidatesCurseForgeUrls() throws Exception {
+        com.google.gson.JsonObject lang;
+        try (var stream = VroVaultSettingsScreenStateTest.class.getResourceAsStream(
+                "/assets/vault_render_optimization/lang/en_us.json")) {
+            lang = com.google.gson.JsonParser.parseReader(
+                    new java.io.InputStreamReader(stream, java.nio.charset.StandardCharsets.UTF_8)
+            ).getAsJsonObject();
+        }
+        java.util.function.BiFunction<String, Object[], String> english = (key, args) -> {
+            String template = lang.has(key) ? lang.get(key).getAsString() : key;
+            try {
+                return String.format(Locale.ROOT, template, args == null ? new Object[0] : args);
+            } catch (IllegalFormatException ignored) {
+                return "Format error: " + template;
+            }
+        };
+
+        UpdateNotice critical = new UpdateNotice(
+                "vault_render_optimization",
+                "Vault Render Optimization",
+                "2.1.1",
+                UpdateNotice.Severity.CRITICAL,
+                "Restores HUD batching on Vault 3.22.4",
+                "https://www.curseforge.com/minecraft/mc-mods/the-vault-render-optimization"
+        );
+        UpdateNotice normal = new UpdateNotice(
+                "vault_render_optimization",
+                "Vault Render Optimization",
+                "2.1.1",
+                UpdateNotice.Severity.NORMAL,
+                "",
+                "https://curseforge.com/minecraft/mc-mods/the-vault-render-optimization"
+        );
+
+        assertEquals("Critical Update (v2.1.1) - Restores HUD batching on Vault 3.22.4",
+                VroVaultSettingsScreen.formatUpdateBadgeLabel(critical, english));
+        assertEquals("Update Available (v2.1.1)",
+                VroVaultSettingsScreen.formatUpdateBadgeLabel(normal, english));
+
+        assertTrue(UpdateNoticeService.isSafeDownloadUrl(critical.downloadUrl()));
+        assertTrue(UpdateNoticeService.isSafeDownloadUrl(normal.downloadUrl()));
+        assertFalse(UpdateNoticeService.isSafeDownloadUrl("http://www.curseforge.com/minecraft/mc-mods/the-vault-render-optimization"));
+        assertFalse(UpdateNoticeService.isSafeDownloadUrl("https://example.com/vro"));
+        assertFalse(UpdateNoticeService.isSafeDownloadUrl("not a uri"));
+        assertFalse(UpdateNoticeService.isSafeDownloadUrl(null));
     }
 }

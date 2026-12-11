@@ -8,18 +8,24 @@ import dev.hoyin1600p.vault_render_optimization.client.benchmark.BenchmarkFrameH
 import dev.hoyin1600p.vault_render_optimization.client.config.VroScreenScale;
 import dev.hoyin1600p.vault_render_optimization.client.config.ui.VroVaultSettingsState.BenchmarkAction;
 import dev.hoyin1600p.vault_render_optimization.client.config.ui.VroVaultSettingsState.SearchableText;
+import dev.hoyin1600p.vault_render_optimization.client.update.UpdateNoticeService;
 import dev.hoyin1600p.vault_render_optimization.config.ConfigSettingCatalog.Category;
 import dev.hoyin1600p.vault_render_optimization.config.ConfigSettingCatalog.Setting;
 import dev.hoyin1600p.vault_render_optimization.config.ConfigSettingCatalog.Storage;
 import dev.hoyin1600p.vault_render_optimization.config.ConfigSettingStore;
+import dev.hoyin1600p.vault_render_optimization.config.model.UpdateNotice;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.BiFunction;
+import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.ConfirmLinkScreen;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.resources.language.I18n;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.TextComponent;
@@ -87,6 +93,11 @@ public final class VroVaultSettingsScreen extends Screen {
 
     private final List<RowLayout> rows = new ArrayList<>();
     private final List<FooterButton> footerButtons = new ArrayList<>();
+    private int updateBadgeX;
+    private int updateBadgeY;
+    private int updateBadgeW;
+    private int updateBadgeH;
+    private UpdateNotice hoveredUpdateNotice;
 
     private enum RowKind {
         SECTION_HEADER,
@@ -449,10 +460,13 @@ public final class VroVaultSettingsScreen extends Screen {
             renderSidebar(pose, mouseX, mouseY, p);
             renderSettingsList(pose, mouseX, mouseY, p);
             renderFooter(pose, mouseX, mouseY, p);
+            renderUpdateTooltip(pose, mouseX, mouseY, p);
         });
     }
 
     private void renderHeader(PoseStack pose, int mouseX, int mouseY, float partialTick, VaultUiTheme.Palette p) {
+        updateBadgeW = 0;
+        hoveredUpdateNotice = null;
         String titleStr = title.getString();
         int tx = panelX + 12;
         int ty = panelY + 13;
@@ -470,22 +484,58 @@ public final class VroVaultSettingsScreen extends Screen {
             } else {
                 font.drawShadow(pose, ver, tx, ty, p.summaryRgb());
             }
-            tx += font.width(ver) + 10;
+            tx += font.width(ver) + 8;
         }
 
+        // Right-aligned status text (invalid/unsaved) just left of the search box so it never
+        // collides with the clickable Update Available badge next to the version number.
+        int headerRightLimit = searchBoxX - 8;
         if (state.hasInvalidInputs()) {
             String invalidMsg = new TranslatableComponent("vro.config.status.invalid").getString();
-            if (p.light()) {
-                font.draw(pose, invalidMsg, tx, ty, p.invalidRgb());
-            } else {
-                font.drawShadow(pose, invalidMsg, tx, ty, p.invalidRgb());
+            int statusW = font.width(invalidMsg);
+            int sx = headerRightLimit - statusW;
+            if (sx > tx + 4) {
+                if (p.light()) {
+                    font.draw(pose, invalidMsg, sx, ty, p.invalidRgb());
+                } else {
+                    font.drawShadow(pose, invalidMsg, sx, ty, p.invalidRgb());
+                }
+                headerRightLimit = sx - 8;
             }
         } else if (state.isDirty()) {
             String dirtyMsg = new TranslatableComponent("vro.config.status.unsaved", state.dirtyCount()).getString();
-            if (p.light()) {
-                font.draw(pose, dirtyMsg, tx, ty, p.changedAccentRgb());
-            } else {
-                font.drawShadow(pose, dirtyMsg, tx, ty, p.changedAccentRgb());
+            int statusW = font.width(dirtyMsg);
+            int sx = headerRightLimit - statusW;
+            if (sx > tx + 4) {
+                if (p.light()) {
+                    font.draw(pose, dirtyMsg, sx, ty, p.changedAccentRgb());
+                } else {
+                    font.drawShadow(pose, dirtyMsg, sx, ty, p.changedAccentRgb());
+                }
+                headerRightLimit = sx - 8;
+            }
+        }
+
+        // Clickable Update Available pill right next to the version number.
+        UpdateNotice updateNotice = UpdateNoticeService.currentNotice();
+        if (updateNotice != null) {
+            int availW = headerRightLimit - tx;
+            if (availW >= 48) {
+                boolean critical = updateNotice.severity() == UpdateNotice.Severity.CRITICAL;
+                int accent = VaultUiTheme.updateAccentRgb(critical, p);
+                String fullLabel = formatUpdateBadgeLabel(updateNotice, I18n::get);
+                String fitted = fitPillText(fullLabel, availW - 8);
+                int pillW = font.width(fitted) + 8;
+                int pillY = panelY + 12;
+                boolean hovered = VaultDialogs.hit(mouseX, mouseY, tx, pillY, pillW, 11);
+                VaultUiTheme.drawInteractivePillBadge(pose, font, tx, pillY, fitted, accent, hovered, p);
+                updateBadgeX = tx;
+                updateBadgeY = pillY;
+                updateBadgeW = pillW;
+                updateBadgeH = 11;
+                if (hovered) {
+                    hoveredUpdateNotice = updateNotice;
+                }
             }
         }
 
@@ -851,8 +901,83 @@ public final class VroVaultSettingsScreen extends Screen {
         return super.mouseScrolled(mouseX, mouseY, delta);
     }
 
+    private void renderUpdateTooltip(PoseStack pose, int mouseX, int mouseY, VaultUiTheme.Palette p) {
+        UpdateNotice notice = hoveredUpdateNotice;
+        if (notice == null) {
+            return;
+        }
+        boolean critical = notice.severity() == UpdateNotice.Severity.CRITICAL;
+        int headerRgb = VaultUiTheme.updateAccentRgb(critical, p);
+        String header = I18n.get(
+                critical ? "vro.config.update.tooltip.critical" : "vro.config.update.tooltip.normal",
+                notice.targetVersion()
+        );
+        List<FormattedCharSequence> body = notice.message().isBlank()
+                ? List.of()
+                : font.split(new TextComponent(notice.message()), 260);
+        String hint = UpdateNoticeService.isSafeDownloadUrl(notice.downloadUrl())
+                ? I18n.get("vro.config.update.tooltip.click")
+                : null;
+        int hintRgb = p.light() ? 0x1A6B8A : 0x55FFFF;
+        VaultUiTheme.drawTooltipBox(
+                pose, font, mouseX, mouseY, panelX, panelY, panelW, panelH,
+                header, headerRgb, body, hint, hintRgb, p
+        );
+    }
+
+    private String fitPillText(String text, int maxTextWidth) {
+        if (maxTextWidth <= 0) {
+            return "";
+        }
+        if (font.width(text) <= maxTextWidth) {
+            return text;
+        }
+        String ellipsis = "...";
+        int ellipsisW = font.width(ellipsis);
+        if (maxTextWidth <= ellipsisW) {
+            return font.plainSubstrByWidth(text, maxTextWidth);
+        }
+        return font.plainSubstrByWidth(text, maxTextWidth - ellipsisW) + ellipsis;
+    }
+
+    static String formatUpdateBadgeLabel(
+            UpdateNotice notice,
+            BiFunction<String, Object[], String> translator
+    ) {
+        String key = notice.severity() == UpdateNotice.Severity.CRITICAL
+                ? "vro.config.update.badge.critical"
+                : "vro.config.update.badge.normal";
+        String base = translator.apply(key, new Object[] {notice.targetVersion()});
+        if (notice.message() != null && !notice.message().isBlank()) {
+            return base + " - " + notice.message().trim();
+        }
+        return base;
+    }
+
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        // Clickable title-bar update badge -> confirm & open CurseForge download page.
+        if (button == 0 && updateBadgeW > 0
+                && VaultDialogs.hit(mouseX, mouseY, updateBadgeX, updateBadgeY, updateBadgeW, updateBadgeH)) {
+            UpdateNotice notice = UpdateNoticeService.currentNotice();
+            if (notice != null && UpdateNoticeService.isSafeDownloadUrl(notice.downloadUrl())) {
+                VaultDialogs.playClick();
+                clearNumericFocus();
+                if (searchBox != null && searchBox.isFocused()) {
+                    searchBox.setFocus(false);
+                    setFocused(null);
+                }
+                String url = notice.downloadUrl();
+                minecraft.setScreen(new ConfirmLinkScreen(confirmed -> {
+                    if (confirmed) {
+                        Util.getPlatform().openUri(url);
+                    }
+                    minecraft.setScreen(this);
+                }, url, true));
+                return true;
+            }
+        }
+
         // Search clear button.
         if (button == 0 && !state.searchQuery().isEmpty()
                 && VaultDialogs.hit(mouseX, mouseY, searchClearX, searchBoxY, 16, 18)) {
