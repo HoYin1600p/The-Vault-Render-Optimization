@@ -196,6 +196,37 @@ class VaultOptionsIntegrationTest {
         }
     }
 
+    @Test
+    void entryLabelAndDescriptionIncludeColoredUpdateSeverityWhenAvailable() {
+        assertEquals("Vault Render Optimization", VaultOptionsIntegration.formatEntryLabel(null));
+        assertFalse(VaultOptionsIntegration.formatEntryDescription(null).contains("Update Available"));
+
+        var normal = new dev.hoyin1600p.vault_render_optimization.config.model.UpdateNotice(
+                "vault_render_optimization",
+                "Vault Render Optimization",
+                "2.1.1",
+                dev.hoyin1600p.vault_render_optimization.config.model.UpdateNotice.Severity.NORMAL,
+                "New GPU tweaks",
+                "https://www.curseforge.com/minecraft/mc-mods/the-vault-render-optimization"
+        );
+        assertEquals("Vault Render Optimization \u00A76(Update)", VaultOptionsIntegration.formatEntryLabel(normal));
+        assertTrue(VaultOptionsIntegration.formatEntryDescription(normal)
+                .endsWith("\n\u00A76Update Available (v2.1.1): New GPU tweaks"));
+
+        var critical = new dev.hoyin1600p.vault_render_optimization.config.model.UpdateNotice(
+                "vault_render_optimization",
+                "Vault Render Optimization",
+                "2.1.2",
+                dev.hoyin1600p.vault_render_optimization.config.model.UpdateNotice.Severity.CRITICAL,
+                "HUD batching fix",
+                "https://www.curseforge.com/minecraft/mc-mods/the-vault-render-optimization"
+        );
+        assertEquals("Vault Render Optimization \u00A7c(Critical Update)",
+                VaultOptionsIntegration.formatEntryLabel(critical));
+        assertTrue(VaultOptionsIntegration.formatEntryDescription(critical)
+                .endsWith("\n\u00A7cCritical Update Available (v2.1.2): HUD batching fix"));
+    }
+
     private static Path writeSource(Path root, String relative, String content) throws Exception {
         Path file = root.resolve(relative);
         Files.createDirectories(file.getParent());
