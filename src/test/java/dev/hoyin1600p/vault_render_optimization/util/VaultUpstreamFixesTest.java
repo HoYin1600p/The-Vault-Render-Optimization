@@ -58,8 +58,8 @@ class VaultUpstreamFixesTest {
         assertEquals(ALL_SEVEN, VaultUpstreamFixes.absorbedFixes("1.18.2-22.0.1-remastered.7237"));
         assertEquals(ALL_SEVEN, VaultUpstreamFixes.absorbedFixes("1.18.2-22.0.1-remastered.7249"));
 
-        // 22.0.2+ dropped MixinSpawnerBlockRenderer along with iSpawner.
-        Set<String> from2202 = Set.of(
+        // 22.0.1.7263+ and 22.0.2+ dropped MixinSpawnerBlockRenderer along with iSpawner.
+        Set<String> withoutSpawner = Set.of(
                 "VaultEventMixin",
                 "ClientAbilityDataMixin",
                 "ToolItemRendererMixin",
@@ -67,10 +67,12 @@ class VaultUpstreamFixesTest {
                 "VaultArmorRenderPropertiesMixin",
                 "EmptyItemStackEntityReferenceMixin"
         );
-        assertEquals(from2202, VaultUpstreamFixes.absorbedFixes("1.18.2-22.0.2-remastered.7275"));
-        assertEquals(from2202, VaultUpstreamFixes.absorbedFixes("1.18.2-22.0.3-remastered.7285"));
-        assertEquals(from2202, VaultUpstreamFixes.absorbedFixes("1.18.2-22.0.4-remastered"));
-        assertEquals(from2202, VaultUpstreamFixes.absorbedFixes("1.18.2-22.1.0-remastered.8000"));
+        assertEquals(withoutSpawner, VaultUpstreamFixes.absorbedFixes("1.18.2-22.0.1-remastered.7263"));
+        assertEquals(withoutSpawner, VaultUpstreamFixes.absorbedFixes("1.18.2-22.0.1-remastered.7271"));
+        assertEquals(withoutSpawner, VaultUpstreamFixes.absorbedFixes("1.18.2-22.0.2-remastered.7275"));
+        assertEquals(withoutSpawner, VaultUpstreamFixes.absorbedFixes("1.18.2-22.0.3-remastered.7285"));
+        assertEquals(withoutSpawner, VaultUpstreamFixes.absorbedFixes("1.18.2-22.0.4-remastered"));
+        assertEquals(withoutSpawner, VaultUpstreamFixes.absorbedFixes("1.18.2-22.1.0-remastered.8000"));
 
         // Returned set preserves alphabetical order for stable startup logs.
         assertEquals(
@@ -106,7 +108,7 @@ class VaultUpstreamFixesTest {
         assertEquals(through3221, VaultUpstreamFixes.absorbedFixes("1.18.2-3.22.0.7210"));
         assertEquals(through3221, VaultUpstreamFixes.absorbedFixes("1.18.2-3.22.1.7227"));
 
-        // 3.22.2+ dropped MixinSpawnerBlockRenderer along with iSpawner and added EmptyItemStack fix.
+        // Later 3.22.1 builds past 7227 and 3.22.2+ keep VRO's spawner fix and add EmptyItemStack fix.
         Set<String> from3222 = Set.of(
                 "VaultEventMixin",
                 "ClientAbilityDataMixin",
@@ -115,6 +117,7 @@ class VaultUpstreamFixesTest {
                 "VaultArmorRenderPropertiesMixin",
                 "EmptyItemStackEntityReferenceMixin"
         );
+        assertEquals(from3222, VaultUpstreamFixes.absorbedFixes("1.18.2-3.22.1.7263"));
         assertEquals(from3222, VaultUpstreamFixes.absorbedFixes("1.18.2-3.22.2.7276"));
         assertEquals(from3222, VaultUpstreamFixes.absorbedFixes("1.18.2-3.22.3.7286"));
         assertEquals(from3222, VaultUpstreamFixes.absorbedFixes("1.18.2-3.22.4"));

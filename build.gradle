@@ -185,6 +185,7 @@ dependencies {
 // builds (path-separated) to the shader-compat contract check alongside the public Oculus jar.
 def customEmbeddiumTestJar = findProperty('custom_embeddium_jar') ? file(findProperty('custom_embeddium_jar')) : null
 def extraOculusContractJars = (findProperty('oculus_contract_jars') ?: '').tokenize(File.pathSeparator).collect { file(it) }
+def extraVaultFixtureJars = (findProperty('vault_fixture_jars') ?: '').tokenize(File.pathSeparator).collect { file(it) }
 tasks.named('test') {
     useJUnitPlatform()
     if (customEmbeddiumTestJar != null && customEmbeddiumTestJar.isFile()) {
@@ -199,6 +200,10 @@ tasks.named('test') {
         systemProperty 'vro.flywheel.rawCreate', createRawJar.get().absolutePath
         systemProperty 'vro.oculus.contractJars', oculusContractJars*.absolutePath.join(File.pathSeparator)
         systemProperty 'vro.vault.rawJar', vaultRawJar.get().absolutePath
+        def vaultFixtureJars = extraVaultFixtureJars.findAll { it.isFile() }.unique { it.canonicalPath }
+        if (!vaultFixtureJars.isEmpty()) {
+            systemProperty 'vro.vault.fixtureJars', vaultFixtureJars*.absolutePath.join(File.pathSeparator)
+        }
     }
 }
 tasks.named('processResources', ProcessResources).configure {

@@ -24,8 +24,8 @@ public final class VaultUpstreamFixes {
             "VaultArmorItemMixin", (v, bblib) -> v.hasRenderCaches7209(),
             // Vault 22.0.0-remastered.7209+ / 3.22.0+: one armour layer factory per model.
             "VaultArmorRenderPropertiesMixin", (v, bblib) -> v.hasRenderCaches7209(),
-            // Vault 7209 through 22.0.1 / 3.22.1: Vault's MixinSpawnerBlockRenderer culls spawners
-            // (removed in 22.0.2 / 3.22.2 when Vault replaced iSpawner with native Vault spawners).
+            // Vault 7209 through 22.0.1.7249 / 3.22.1.7227: Vault's MixinSpawnerBlockRenderer culls
+            // spawners (removed by 22.0.1.7263 / 3.22.2 when Vault replaced iSpawner).
             "ISpawnerRendererMixin", (v, bblib) -> v.hasISpawnerRendererCull(),
             // Vault 22.0.1-remastered.7237+ / 3.22.1.7237+ (3.22.2+): MixinItemStack guards empty stacks.
             "EmptyItemStackEntityReferenceMixin", (v, bblib) -> v.hasEmptyItemStackEntityFix()

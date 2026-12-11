@@ -95,7 +95,7 @@ public record VaultVersion(int major, int minor, int patch, String flavor, int b
 
     /**
      * Whether {@code the_vault}'s Forge metadata declares a {@code bblib} dependency (used to
-     * identify bblib-backed 3.21.77+ Wold's builds without reading class files).
+     * identify bblib-backed 3.21.77+ custom builds without reading class files).
      */
     public static boolean declaresBblibDependency(LoadingModList modList) {
         if (modList == null) {
@@ -149,8 +149,17 @@ public record VaultVersion(int major, int minor, int patch, String flavor, int b
         return minBuild <= 0 || build >= minBuild;
     }
 
-    public boolean isBefore(int maxMajor, int maxMinor, int maxPatch) {
-        return compareRelease(maxMajor, maxMinor, maxPatch) < 0;
+    /**
+     * Compares {@code (major, minor, patch)} first; when equal, requires a present build number
+     * {@code <= maxBuild} so un-numbered or later builds on that patch conservatively return
+     * {@code false}.
+     */
+    public boolean atMost(int maxMajor, int maxMinor, int maxPatch, int maxBuild) {
+        int cmp = compareRelease(maxMajor, maxMinor, maxPatch);
+        if (cmp != 0) {
+            return cmp < 0;
+        }
+        return build > 0 && build <= maxBuild;
     }
 
     private int compareRelease(int otherMajor, int otherMinor, int otherPatch) {
@@ -170,8 +179,8 @@ public record VaultVersion(int major, int minor, int patch, String flavor, int b
     }
 
     /**
-     * Vault 22.0.0-remastered.7209+, 3.22.0.7209+ (3.22.0.7210+), and bblib-backed Wold's 3.21.77+
-     * cache the learned-ability list and invalidate it on update.
+     * Vault 22.0.0-remastered.7209+, 3.22.0.7209+ (3.22.0.7210+), and bblib-backed custom 3.21.77+
+     * builds cache the learned-ability list and invalidate it on update.
      */
     public boolean hasCachedLearnedAbilities(boolean hasBblibDependency) {
         if (isRemastered()) {
@@ -191,13 +200,14 @@ public record VaultVersion(int major, int minor, int patch, String flavor, int b
     }
 
     /**
-     * Vault shipped its own {@code MixinSpawnerBlockRenderer} culling in 22.0.0-remastered.7209+
-     * through 22.0.1-remastered and 3.22.0.7209+ through 3.22.1, then removed the iSpawner mixin
-     * in 22.0.2 / 3.22.2 when replacing iSpawner with native Vault spawners.
+     * Vault shipped its own {@code MixinSpawnerBlockRenderer} culling in 22.0.0-remastered.7209
+     * through 22.0.1-remastered.7249 and 3.22.0.7209 through 3.22.1.7227, then removed the
+     * iSpawner mixin by 22.0.1-remastered.7263 / 3.22.2 when replacing iSpawner with native Vault
+     * spawners.
      */
     public boolean hasISpawnerRendererCull() {
-        return (isRemastered() && atLeast(22, 0, 0, 7209) && isBefore(22, 0, 2))
-                || (isOriginal() && atLeast(3, 22, 0, 7209) && isBefore(3, 22, 2));
+        return (isRemastered() && atLeast(22, 0, 0, 7209) && atMost(22, 0, 1, 7249))
+                || (isOriginal() && atLeast(3, 22, 0, 7209) && atMost(3, 22, 1, 7227));
     }
 
     /**
