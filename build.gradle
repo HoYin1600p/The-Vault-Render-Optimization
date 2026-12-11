@@ -138,6 +138,7 @@ def arsNouveauCoordinate = "curse.maven:ars-nouveau-401955:${ars_nouveau_file}"
 def citadelCoordinate = "curse.maven:citadel-331936:${citadel_file}"
 
 def createRawJar = providers.provider { rawModJar('create_jar', createCoordinate) }
+def vaultRawJar = providers.provider { rawModJar('vault_mod_jar', vaultCoordinate) }
 def indexSortTestJar = providers.provider { rawModJar('index_sort_test_jar', embeddiumCoordinate) }
 def oculusRawJar = providers.provider { rawModJar('oculus_mod_jar', oculusCoordinate) }
 // The Flywheel build Create 0.5.1i bundles, byte-identical to the one published on modmaven.dev.
@@ -197,6 +198,7 @@ tasks.named('test') {
         systemProperty 'vro.indexSort.rawRenderer', indexSortTestJar.get().absolutePath
         systemProperty 'vro.flywheel.rawCreate', createRawJar.get().absolutePath
         systemProperty 'vro.oculus.contractJars', oculusContractJars*.absolutePath.join(File.pathSeparator)
+        systemProperty 'vro.vault.rawJar', vaultRawJar.get().absolutePath
     }
 }
 tasks.named('processResources', ProcessResources).configure {

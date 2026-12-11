@@ -30,6 +30,7 @@ import dev.hoyin1600p.vault_render_optimization.renderertransfer.RendererTransfe
 import dev.hoyin1600p.vault_render_optimization.util.ClassBytes;
 import dev.hoyin1600p.vault_render_optimization.util.ModIds;
 import dev.hoyin1600p.vault_render_optimization.util.VaultUpstreamFixes;
+import dev.hoyin1600p.vault_render_optimization.util.VaultVersion;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import net.minecraftforge.fml.loading.FMLLoader;
@@ -626,12 +627,20 @@ public final class VaultRenderOptimizationMixinPlugin implements IMixinConfigPlu
     }
 
     private Set<String> vaultAbsorbedFixes() {
-        String vaultVersion = modVersion(ModIds.THE_VAULT);
-        Set<String> absorbed = VaultUpstreamFixes.absorbedFixes(vaultVersion);
+        var parsed = VaultVersion.fromLoadingModList(loadingModList);
+        if (parsed.isEmpty() || !parsed.get().isKnownTrack()) {
+            VaultRenderOptimization.LOGGER.info(
+                    "Unrecognized the_vault version '{}'; keeping all VRO fixes",
+                    VaultVersion.rawFromLoadingModList(loadingModList).orElse("<missing>")
+            );
+            return Set.of();
+        }
+        boolean hasBblib = VaultVersion.declaresBblibDependency(loadingModList);
+        Set<String> absorbed = VaultUpstreamFixes.absorbedFixes(parsed.get(), hasBblib);
         if (!absorbed.isEmpty()) {
             VaultRenderOptimization.LOGGER.info(
                     "The Vault ({}) already ships these fixes; leaving them to Vault: {}",
-                    vaultVersion,
+                    parsed.get().raw(),
                     absorbed
             );
         }
