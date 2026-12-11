@@ -5,14 +5,17 @@ All notable changes to The Vault Render Optimization are recorded here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [2.1.0] - 2026-12-11
+
+Critical UI and Vault compatibility release replacing Cloth Config with a built-in Vault Hunters-styled settings screen, integrating directly into Vault Hunters' Options tab with live update badges, and switching Vault upstream fix detection from `.class` byte scans to Forge mod-version metadata.
+See [2.1.0 release notes](docs/releases/2.1.0.md) for full details.
 
 ### Changed
 
-- **Native Vault Hunters-styled settings UI & Cloth Config removal (`client.config.ui.*`):** Replaced the optional Cloth Config dependency with a built-in Vault-styled settings screen, modal dialogs, and restyled bug-report preview running inside VRO's fixed 960x540 `VroScreenScale` canvas. Reflectively matches Vault Hunters `3.22+` `GUI_STYLE` palettes inside `GuiStyleColours.drawWithOwnColours(Runnable)` (falling back to a dark slate theme when Vault is absent or older).
-- **Three settings entry points:** Added Forge **Mods** list `ConfigGuiFactory` support (client-isolated) and native Vault Hunters **Options > Vault > Optimization Mods > Vault Render Optimization** registration (`the_vault 3.22.2+`), alongside the existing **Open VRO settings** keybind.
+- **Native Vault Hunters-styled settings UI & Cloth Config removal (`client.config.ui.*`):** Replaced the optional Cloth Config dependency with a built-in Vault-styled settings screen, modal dialogs, and restyled bug-report preview running inside VRO's fixed 960x540 `VroScreenScale` canvas. Dynamically tracks Vault Hunters `3.22+` live `GUI_STYLE` light/dark/custom palettes inside `GuiStyleColours.drawWithOwnColours(Runnable)` (falling back to a dark slate theme when Vault is absent or older).
+- **Three settings entry points & live update badges:** Added Forge **Mods** list `ConfigGuiFactory` support (client-isolated) and native Vault Hunters **Options > Vault > Optimization Mods > Vault Render Optimization** registration (`the_vault 3.22.2+`) with a colored `(Update)` / `(Critical Update)` indicator beside the button, plus a clickable update badge in the settings screen title bar linking to CurseForge, alongside the existing **Open VRO settings** keybind.
 - **Unsaved-edits protection & live search:** Added cross-category live search, per-row reset, Cancel/Esc discard confirmation, and a **Save & Run / Discard & Run / Cancel** prompt when launching the GPU Benchmark with unsaved edits (preserving edits if the subsequent benchmark confirmation is cancelled).
-- **Forge mod-version detection for Vault upstream fixes (`VaultVersion`, `VaultUpstreamFixes`):** Replaced `.class` constant-pool marker scans with Forge mod-metadata version parsing (`1.18.2-22.0.x-remastered.<build>`, `1.18.2-3.22.x.<build>`, and legacy releases), logging unrecognized versions instead of silently falling back, and handing `ISpawnerRendererMixin` back to VRO on `22.0.1-remastered.7263+` / `3.22.2+` where Vault removed `MixinSpawnerBlockRenderer`.
+- **Forge mod-version detection for Vault upstream fixes (`VaultVersion`, `VaultUpstreamFixes`):** Replaced `.class` constant-pool marker scans with Forge mod-metadata version parsing (`1.18.2-22.0.x-remastered.<build>`, `1.18.2-3.22.x.<build>`, and legacy releases), logging unrecognized versions instead of silently falling back, and handing `ISpawnerRendererMixin` back to VRO after `22.0.1-remastered.7249` / `3.22.1.7227` where Vault removed `MixinSpawnerBlockRenderer`.
 
 ## [2.0.3] - 2026-12-10
 

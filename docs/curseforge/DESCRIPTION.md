@@ -32,8 +32,8 @@ The GPU rendering tab ends with a **Run GPU benchmark** button. It fills the vie
 
 Every VRO setting has an in-game screen, grouped into tabs: GPU rendering, Chunks & terrain, Entities & particles, Interface & HUD, Vault Hunters, Mod compatibility, ImmediatelyFast, Updates and Diagnostics.
 
-*   Open it from the Forge **Mods** list (**Config**), from Vault Hunters **Options > Vault > Optimization Mods** (`the_vault 3.22.2+`), or with a key you choose in **Options > Controls** under "The Vault Render Optimization" (unbound by default).
-*   Includes live search across all tabs, per-row reset buttons, and unsaved-change prompts on Cancel/Esc and GPU Benchmark.
+*   Open it from the Forge **Mods** list (**Config**), from Vault Hunters **Options > Vault > Optimization Mods** (`the_vault 3.22.2+`, with a colored `(Update)` / `(Critical Update)` indicator beside the button when an update is available), or with a key you choose in **Options > Controls** under "The Vault Render Optimization" (unbound by default).
+*   Includes live search across all tabs, a clickable title-bar update badge linking to CurseForge, per-row reset buttons, and unsaved-change prompts on Cancel/Esc and GPU Benchmark.
 *   Each setting has a short summary; click it to expand a plain-English explanation. Settings that need a restart are marked, and saving tells you which ones changed.
 *   **Default** resets everything to the shipped settings; **Experimental** turns on the experimental settings that ship off (never the GPU switches), listing them first. Both ask before applying.
 *   **Report a bug** (footer & Diagnostics tab) previews a GitHub issue with your versions, rendering mods and VRO status, with your user folder and player name removed. It can copy your newest crash report to the clipboard and open the issue page; nothing is uploaded.
@@ -52,7 +52,7 @@ VRO can also check its update manifest in the background and show an update row 
 *   Resolves the Vault map and Xaero's World Map `M`\-key conflict.
 *   Isolates Vault elixir number rendering so it cannot corrupt later particle colors.
 
-Vault 22.0.0 build 7209, 3.22.0 build 7210, and 22.0.1 build 7237 now include several of these fixes themselves (the ability list, tool model, armor texture, spawner item, render-event caches, and empty-`ItemStack` entity-reference cleanup). On those builds VRO leaves them to Vault and keeps the rest; older Vault builds keep all of VRO's versions.
+Vault `22.0.0-remastered.7209+`, `3.22.0.7210+`, `22.0.1-remastered.7237+`, and `3.22.2+` / `22.0.2+` now include several of these fixes themselves (the ability list, tool model, armor texture, render-event caches, and empty-`ItemStack` entity-reference cleanup, plus iSpawner culling on `7209`–`7249` / `3.22.0`–`3.22.1`). VRO checks `the_vault`'s Forge mod version metadata at startup to leave those fixes to Vault on matching builds and keep them active on older builds.
 
 ## Create, Flywheel, and shader improvements
 

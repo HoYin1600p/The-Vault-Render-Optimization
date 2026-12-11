@@ -13,10 +13,11 @@
     "2.0.0": "[CRITICAL] Flywheel leak",
     "2.0.1": "Embeddium 0.3.19-git.5c02ff19 angle-occlusion compatibility fix",
     "2.0.2": "Xaero's World Map 1.47.0 startup crash fix",
-    "2.0.3": "[CRITICAL] Restores Vault HUD item batching on Vault Hunters 3.22.2 / Remastered 4.0.2 (with custom tint support)"
+    "2.0.3": "[CRITICAL] Restores Vault HUD item batching on Vault Hunters 3.22.2 / Remastered 4.0.2 (with custom tint support)",
+    "2.1.0": "[CRITICAL] Native Vault-styled settings UI (no Cloth Config), Vault Options update badges, and Forge Vault version checks"
   },
   "promos": {
-    "1.18.2-latest": "2.0.3",
-    "1.18.2-recommended": "2.0.3"
+    "1.18.2-latest": "2.1.0",
+    "1.18.2-recommended": "2.1.0"
   }
 }
