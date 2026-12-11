@@ -33,7 +33,6 @@ class IdentifierConstantsTest {
         expected.put("ASYNC_PARTICLES", "asyncparticles");
         expected.put("BAD_OPTIMIZATIONS", "badoptimizations");
         expected.put("BETTER_FPS_DIST", "betterfpsdist");
-        expected.put("CLOTH_CONFIG", "cloth_config");
         expected.put("CODE_CHICKEN_LIB", "codechickenlib");
         expected.put("CREATE", "create");
         expected.put("CREATE_ADDITION", "createaddition");

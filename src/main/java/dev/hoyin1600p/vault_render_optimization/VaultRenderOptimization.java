@@ -72,6 +72,8 @@ public final class VaultRenderOptimization {
             MinecraftForge.EVENT_BUS.addListener(BenchmarkFrameHook::onLogout);
             MinecraftForge.EVENT_BUS.addListener(ParticleStress::onClientTick);
             MinecraftForge.EVENT_BUS.addListener(ConfigScreenKey::onClientTick);
+            dev.hoyin1600p.vault_render_optimization.client.config.ui.VroClientConfigHooks
+                    .registerConfigScreenExtensionPoint();
             if (VroImmediatelyFast.applied() && ModList.get().isLoaded(ModIds.OCULUS)) {
                 IrisCompat.init();
             }
@@ -85,6 +87,8 @@ public final class VaultRenderOptimization {
 
     private void onClientSetup(FMLClientSetupEvent event) {
         event.enqueueWork(ConfigScreenKey::register);
+        event.enqueueWork(
+                dev.hoyin1600p.vault_render_optimization.client.config.ui.VroClientConfigHooks::registerVaultOptionsButton);
         event.enqueueWork(() -> UpdateNoticeService.initialize(
                 MOD_ID,
                 "VRO",

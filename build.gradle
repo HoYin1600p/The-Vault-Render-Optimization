@@ -72,11 +72,6 @@ repositories {
         url = 'https://repo.spongepowered.org/maven'
     }
     maven {
-        // Cloth Config: optional settings-screen dependency, compiled against only, never shaded.
-        name = 'shedaniel'
-        url = 'https://maven.shedaniel.me/'
-    }
-    maven {
         // CurseMaven: any CurseForge file as curse.maven:<slug>-<projectId>:<fileId>.
         name = 'CurseMaven'
         url = 'https://cursemaven.com'
@@ -168,8 +163,6 @@ dependencies {
     compileOnly modDep('geckolib_jar', geckoLibCoordinate)
     compileOnly modDep('ars_nouveau_jar', arsNouveauCoordinate)
     compileOnly modDep('citadel_jar', citadelCoordinate)
-    // The oldest Cloth Config the supported packs ship; VRO loads and runs without it.
-    compileOnly fg.deobf("me.shedaniel.cloth:cloth-config-forge:${cloth_config_version}")
 
     testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
     testImplementation 'org.mockito:mockito-core:5.11.0'

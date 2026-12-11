@@ -54,7 +54,7 @@ public final class VroScreenScale {
     /** {@code Minecraft.setScreen} RETURN: apply the override for VRO screens, restore it otherwise. */
     public static void afterSetScreen(Minecraft minecraft) {
         Screen current = minecraft.screen;
-        // Dialogs Cloth opens from VRO's screen (such as "discard changes?") belong to it too.
+        // Dialogs opened from a VRO screen (such as confirm/alert prompts) belong to it too.
         if (current != null && !owned(current) && owned(previous) && opensFromOwned(current)) {
             own(current);
         }
@@ -76,8 +76,7 @@ public final class VroScreenScale {
     }
 
     private static boolean opensFromOwned(Screen screen) {
-        return screen instanceof ConfirmScreen || screen instanceof AlertScreen
-                || screen.getClass().getName().startsWith("me.shedaniel.");
+        return screen instanceof ConfirmScreen || screen instanceof AlertScreen;
     }
 
     private static void apply(Minecraft minecraft, Screen screen) {

@@ -5,7 +5,6 @@ public final class ModIds {
     public static final String ASYNC_PARTICLES = "asyncparticles";
     public static final String BAD_OPTIMIZATIONS = "badoptimizations";
     public static final String BETTER_FPS_DIST = "betterfpsdist";
-    public static final String CLOTH_CONFIG = "cloth_config";
     public static final String CODE_CHICKEN_LIB = "codechickenlib";
     public static final String CREATE = "create";
     public static final String CREATE_ADDITION = "createaddition";
