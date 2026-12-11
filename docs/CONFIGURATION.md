@@ -11,21 +11,27 @@ VRO's command immediately. For manual file edits, stop Minecraft first.
 
 ## Settings screen
 
-VRO has an in-game settings screen. Open it with the **Open VRO settings** key,
-which is unbound by default: set it in Options > Controls, under
-**The Vault Render Optimization**. There is no Mods-list or pause-menu button.
+VRO has a native Vault Hunters-styled in-game settings screen with no extra
+dependencies (Cloth Config is no longer needed). You can open it in three ways:
+
+- Click **Config** on VRO in the Forge **Mods** list (title screen or pause menu).
+- Open Vault Hunters **Options > Vault** tab -> **Optimization Mods** ->
+  **Vault Render Optimization** (`the_vault 3.22.2+`).
+- Bind the **Open VRO settings** key (unbound by default) in **Options > Controls**,
+  under **The Vault Render Optimization**.
 
 VRO's screens (the settings screen, its dialogs and the bug-report preview)
-look the same at every resolution and GUI scale setting. While one of them is
-open, VRO lays it out at a fixed virtual size of 960 x 540 GUI units, scaling
-it to fill the window (for example 2x at 1080p, about 2.67x at 1440p, 4x at
-4K; windows smaller than 960 x 540 pixels use 1x). Your own GUI scale is
-restored as soon as you leave VRO's screens.
+adapt automatically to Vault Hunters' active `GUI_STYLE` palette on `3.22+`
+(falling back to a dark slate theme otherwise) and look the same at every
+resolution and GUI scale setting. While one of them is open, VRO lays it out at
+a fixed virtual size of 960 x 540 GUI units, scaling it to fill the window (for
+example 2x at 1080p, about 2.67x at 1440p, 4x at 4K; windows smaller than
+960 x 540 pixels use 1x). Your own GUI scale is restored as soon as you leave
+VRO's screens.
 
-The screen needs [Cloth Config](https://www.curseforge.com/minecraft/mc-mods/cloth-config)
-(Forge, 6.5.102 or newer). Cloth is an optional dependency. Without it VRO
-loads and runs normally, and pressing the key prints a chat message saying that
-the settings can still be changed in the `.toml` file and with `/vro` commands.
+A live search bar in the header filters settings across all categories. Leaving
+with unsaved changes (Cancel / Esc) or launching the GPU benchmark with unsaved
+edits prompts before discarding anything.
 
 Settings are grouped into tabs by what they affect, not by `.toml` section:
 GPU rendering, Chunks & terrain, Entities & particles, Interface & HUD, Vault

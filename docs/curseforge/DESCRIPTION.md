@@ -32,12 +32,12 @@ The GPU rendering tab ends with a **Run GPU benchmark** button. It fills the vie
 
 Every VRO setting has an in-game screen, grouped into tabs: GPU rendering, Chunks & terrain, Entities & particles, Interface & HUD, Vault Hunters, Mod compatibility, ImmediatelyFast, Updates and Diagnostics.
 
-*   Open it with a key you choose in **Options > Controls** under "The Vault Render Optimization" (unbound by default).
+*   Open it from the Forge **Mods** list (**Config**), from Vault Hunters **Options > Vault > Optimization Mods** (`the_vault 3.22.2+`), or with a key you choose in **Options > Controls** under "The Vault Render Optimization" (unbound by default).
+*   Includes live search across all tabs, per-row reset buttons, and unsaved-change prompts on Cancel/Esc and GPU Benchmark.
 *   Each setting has a short summary; click it to expand a plain-English explanation. Settings that need a restart are marked, and saving tells you which ones changed.
 *   **Default** resets everything to the shipped settings; **Experimental** turns on the experimental settings that ship off (never the GPU switches), listing them first. Both ask before applying.
-*   **Report a bug** (Diagnostics tab) previews a GitHub issue with your versions, rendering mods and VRO status, with your user folder and player name removed. It can copy your newest crash report to the clipboard and open the issue page; nothing is uploaded.
-*   The screen keeps the same layout at every resolution and GUI scale.
-*   Needs Cloth Config (included in the Vault Hunters packs). Without it, VRO runs normally and the key tells you where the settings live.
+*   **Report a bug** (footer & Diagnostics tab) previews a GitHub issue with your versions, rendering mods and VRO status, with your user folder and player name removed. It can copy your newest crash report to the clipboard and open the issue page; nothing is uploaded.
+*   Native Vault Hunters-styled UI that matches Vault Hunters' active GUI theme (`3.22+`) and keeps the same layout at every resolution and GUI scale — no Cloth Config required.
 
 VRO can also check its update manifest in the background and show an update row on the main menu plus occasional CurseForge reminders in chat; see Update notices below.
 
@@ -117,7 +117,7 @@ Update checks are enabled by default (with bounded automatic retries on failed f
 *   **Sophisticated Storage display path:** Sophisticated Storage 1.18.2-0.9.8.915 with Sophisticated Core 1.18.2-0.6.4.604
 *   **Oculus:** 1.6.4 and the 1.6.5, 1.6.7, 1.6.8, 1.6.9, and 1.6.10 dh-compat builds
 *   **Distant Horizons:** 3.3.5 (optional unload cleanup integration)
-*   **Settings screen:** Cloth Config 6.5.102 or newer (optional; only the screen needs it)
+*   **Settings screen:** Built-in native Vault Hunters-styled UI (no Cloth Config required; integrates with Vault Hunters Options on `the_vault 3.22.2+`)
 
 Optional integrations load only when their target mod is present. VRO yields overlapping work when Entity Collision FPS Fix, BadOptimizations, Particle Core, Flerovium, or Better Fps - Render Distance is installed.
 

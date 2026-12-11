@@ -42,10 +42,12 @@ modify server gameplay. The remote server does not need the mod.
   GPU switch (compute and static VBO paths) in a client-only crowd of Vault
   Hunters and vanilla mobs and saves its recommendations only if you choose
   Apply.
-- Adds an in-game settings screen (needs Cloth Config) with every setting in
-  player-facing tabs (including Vault Hunters), click-to-expand explanations,
-  Default and Experimental buttons, and a Report a bug preview. Bind its key in
-  Options > Controls.
+- Adds a native Vault Hunters-styled in-game settings screen (no Cloth Config
+  required) with live search, player-facing tabs (including Vault Hunters),
+  click-to-expand explanations, Default and Experimental buttons, and a Report
+  a bug preview. Open it from the Forge Mods list **Config** button, from Vault
+  Hunters **Options > Vault > Optimization Mods** (`the_vault 3.22.2+`), or via
+  the **Open VRO settings** key in Options > Controls.
 
 - Offers experimental, default-on pacing for already-built terrain updates on
   validated Embeddium, with native loading/backlog fallback and hot controls.
@@ -400,8 +402,10 @@ performance changes. Commands are client-side and require no server permission.
 
 VRO writes `config/vault_render_optimization-client.toml`. Its generic render
 fast paths are enabled by default and can be disabled individually. Compare
-Mode is also saved there. The settings screen (key unbound by default; set it
-in Options > Controls) edits the same file and needs Cloth Config.
+Mode is also saved there. The native in-game settings screen edits the same
+file (no extra dependencies required) and can be opened from the Forge Mods
+list **Config** button, Vault Hunters **Options > Vault > Optimization Mods**
+(`the_vault 3.22.2+`), or the **Open VRO settings** key in Options > Controls.
 
 Update checks are enabled by default, but notices default to critical updates
 only. The request is asynchronous, bounded, and fails closed; VRO never

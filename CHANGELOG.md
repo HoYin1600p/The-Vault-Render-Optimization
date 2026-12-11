@@ -5,6 +5,14 @@ All notable changes to The Vault Render Optimization are recorded here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- **Native Vault Hunters-styled settings UI & Cloth Config removal (`client.config.ui.*`):** Replaced the optional Cloth Config dependency with a built-in Vault-styled settings screen, modal dialogs, and restyled bug-report preview running inside VRO's fixed 960x540 `VroScreenScale` canvas. Reflectively matches Vault Hunters `3.22+` `GUI_STYLE` palettes inside `GuiStyleColours.drawWithOwnColours(Runnable)` (falling back to a dark slate theme when Vault is absent or older).
+- **Three settings entry points:** Added Forge **Mods** list `ConfigGuiFactory` support (client-isolated) and native Vault Hunters **Options > Vault > Optimization Mods > Vault Render Optimization** registration (`the_vault 3.22.2+`), alongside the existing **Open VRO settings** keybind.
+- **Unsaved-edits protection & live search:** Added cross-category live search, per-row reset, Cancel/Esc discard confirmation, and a **Save & Run / Discard & Run / Cancel** prompt when launching the GPU Benchmark with unsaved edits (preserving edits if the subsequent benchmark confirmation is cancelled).
+
 ## [2.0.3] - 2026-12-10
 
 Compatibility fix for Vault Hunters `3.22.2` (`the_vault 3.22.2.7276`) and Vault Hunters Remastered `4.0.2` (`the_vault 22.0.1-remastered.7271+` / `22.0.2-remastered.7275`), which added a 10-argument `int tintRgb` overload to `InventoryHudHelper.renderScaledGuiItem` while keeping full backward compatibility with older Vault Hunters builds.
