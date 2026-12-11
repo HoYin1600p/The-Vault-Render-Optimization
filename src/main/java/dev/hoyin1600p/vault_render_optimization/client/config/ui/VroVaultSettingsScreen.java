@@ -61,6 +61,7 @@ public final class VroVaultSettingsScreen extends Screen {
     private int draggingSliderX;
     private int draggingSliderW;
     private Setting focusedNumeric;
+    private boolean numericSelectedAll;
     private int caretTicks;
     private boolean expandedBenchmarkCard;
     private boolean expandedBugReportCard;
@@ -160,7 +161,7 @@ public final class VroVaultSettingsScreen extends Screen {
                     ? new TranslatableComponent("vro.config.search.placeholder").getString()
                     : "");
             scrollOffset = 0;
-            focusedNumeric = null;
+            clearNumericFocus();
             rebuildRows();
         });
         if (wasSearchFocused) {
@@ -393,27 +394,35 @@ public final class VroVaultSettingsScreen extends Screen {
     private String buildMetaLine(Setting setting) {
         StringBuilder meta = new StringBuilder();
         Object def = state.defaultValue(setting);
-        meta.append("Default: ").append(formatValue(def));
+        meta.append(new TranslatableComponent("vro.config.meta.default", formatValue(def)).getString());
         int[] range = state.intRange(setting);
         if (range != null) {
-            meta.append("  |  Range: ").append(range[0]).append(" - ").append(range[1]);
+            meta.append("  |  ").append(
+                    new TranslatableComponent("vro.config.meta.range", range[0], range[1]).getString());
         }
         if (setting.storage() == Storage.IMMEDIATELY_FAST_JSON) {
-            meta.append("  |  ImmediatelyFast JSON");
+            meta.append("  |  ").append(
+                    new TranslatableComponent("vro.config.meta.immediatelyfast_json").getString());
         }
         if (setting.restartRequired()) {
-            meta.append(VroVaultSettingsState.isArenaSetting(setting)
-                    ? "  |  Requires rejoin / restart"
-                    : "  |  Requires restart");
+            meta.append("  |  ").append(new TranslatableComponent(
+                    VroVaultSettingsState.isArenaSetting(setting)
+                            ? "vro.config.meta.restart_arena"
+                            : "vro.config.meta.restart").getString());
         }
         return meta.toString();
     }
 
     private static String formatValue(Object value) {
         if (value instanceof Boolean b) {
-            return b ? "ON" : "OFF";
+            return new TranslatableComponent(b ? "options.on" : "options.off").getString();
         }
         return value == null ? "-" : value.toString();
+    }
+
+    private void clearNumericFocus() {
+        focusedNumeric = null;
+        numericSelectedAll = false;
     }
 
     private double maxScroll() {
@@ -749,7 +758,9 @@ public final class VroVaultSettingsScreen extends Screen {
 
         if (defaultVal instanceof Boolean) {
             boolean on = Boolean.TRUE.equals(draftVal);
-            VaultUiTheme.drawPillToggle(pose, font, x + CONTROL_WIDTH - 64, y, 64, CONTROL_HEIGHT, on, over, p);
+            int pillX = x + CONTROL_WIDTH - 64;
+            boolean overPill = mouseInList && VaultDialogs.hit(mouseX, mouseY, pillX, y, 64, CONTROL_HEIGHT);
+            VaultUiTheme.drawPillToggle(pose, font, pillX, y, 64, CONTROL_HEIGHT, on, overPill, p);
             return;
         }
 
@@ -791,7 +802,10 @@ public final class VroVaultSettingsScreen extends Screen {
 
             String raw = state.numericInputText(setting);
             String shown = font.plainSubstrByWidth(raw, Math.max(10, boxW - 8));
-            boolean blink = isFocused && (caretTicks / 8) % 2 == 0;
+            if (isFocused && numericSelectedAll && !shown.isEmpty()) {
+                fill(pose, boxX + 2, y + 2, boxX + boxW - 2, y + CONTROL_HEIGHT - 2, 0x553366AA);
+            }
+            boolean blink = isFocused && !numericSelectedAll && (caretTicks / 8) % 2 == 0;
             String display = blink ? shown + "_" : shown;
             int color = invalid ? p.invalidRgb() : p.labelRgb();
             int tx = boxX + (boxW - font.width(shown)) / 2;
@@ -830,6 +844,7 @@ public final class VroVaultSettingsScreen extends Screen {
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
         if (VaultDialogs.hit(mouseX, mouseY, listX, listY, listW + SCROLLBAR_WIDTH + 6, listH)) {
+            clearNumericFocus();
             scrollOffset = Mth.clamp(scrollOffset - delta * 26.0, 0, maxScroll());
             return true;
         }
@@ -845,13 +860,13 @@ public final class VroVaultSettingsScreen extends Screen {
             searchBox.setValue("");
             searchBox.setFocus(false);
             setFocused(null);
-            focusedNumeric = null;
+            clearNumericFocus();
             return true;
         }
 
         // Search input box.
         if (VaultDialogs.hit(mouseX, mouseY, searchBoxX, searchBoxY, searchBoxW, 18)) {
-            focusedNumeric = null;
+            clearNumericFocus();
             searchBox.setFocus(true);
             setFocused(searchBox);
             return searchBox.mouseClicked(mouseX, mouseY, button);
@@ -863,7 +878,7 @@ public final class VroVaultSettingsScreen extends Screen {
         // Scrollbar drag start.
         if (button == 0 && maxScroll() > 0
                 && VaultDialogs.hit(mouseX, mouseY, scrollBarX - 2, listY, SCROLLBAR_WIDTH + 4, listH)) {
-            focusedNumeric = null;
+            clearNumericFocus();
             draggingScrollbar = true;
             updateScrollFromMouse(mouseY);
             return true;
@@ -871,7 +886,7 @@ public final class VroVaultSettingsScreen extends Screen {
 
         // Sidebar category tabs.
         if (button == 0 && VaultDialogs.hit(mouseX, mouseY, sidebarX, sidebarY, SIDEBAR_WIDTH, sidebarH)) {
-            focusedNumeric = null;
+            clearNumericFocus();
             int y = sidebarY + 6;
             for (Category category : Category.values()) {
                 if (VaultDialogs.hit(mouseX, mouseY, sidebarX + 5, y, SIDEBAR_WIDTH - 10, TAB_HEIGHT)) {
@@ -893,7 +908,7 @@ public final class VroVaultSettingsScreen extends Screen {
             for (FooterButton btn : footerButtons) {
                 boolean disabled = btn.id().equals("save") ? state.hasInvalidInputs() : btn.disabled();
                 if (!disabled && VaultDialogs.hit(mouseX, mouseY, btn.x(), btn.y(), btn.w(), btn.h())) {
-                    focusedNumeric = null;
+                    clearNumericFocus();
                     VaultDialogs.playClick();
                     handleFooterAction(btn.id());
                     return true;
@@ -912,7 +927,7 @@ public final class VroVaultSettingsScreen extends Screen {
                     continue;
                 }
                 if (row.kind() == RowKind.ACTION_BENCHMARK || row.kind() == RowKind.ACTION_BUG_REPORT) {
-                    focusedNumeric = null;
+                    clearNumericFocus();
                     int bx = cardX + row.controlX();
                     int by = drawY + row.controlY();
                     if (button == 0 && VaultDialogs.hit(mouseX, mouseY, bx, by, CONTROL_WIDTH, CONTROL_HEIGHT)) {
@@ -941,7 +956,7 @@ public final class VroVaultSettingsScreen extends Screen {
             }
         }
 
-        focusedNumeric = null;
+        clearNumericFocus();
         return super.mouseClicked(mouseX, mouseY, button);
     }
 
@@ -956,26 +971,29 @@ public final class VroVaultSettingsScreen extends Screen {
         Setting setting = row.setting();
         int rx = cardX + row.resetX();
         int ry = drawY + row.resetY();
-        if (button == 0 && state.isNonDefault(setting)
-                && VaultDialogs.hit(mouseX, mouseY, rx, ry, RESET_WIDTH, CONTROL_HEIGHT)) {
-            focusedNumeric = null;
-            VaultDialogs.playClick();
-            state.resetToDefault(setting);
+        if (button == 0 && VaultDialogs.hit(mouseX, mouseY, rx, ry, RESET_WIDTH, CONTROL_HEIGHT)) {
+            clearNumericFocus();
+            if (state.isNonDefault(setting)) {
+                VaultDialogs.playClick();
+                state.resetToDefault(setting);
+            }
             return true;
         }
 
         int cx = cardX + row.controlX();
         int cy = drawY + row.controlY();
-        if (VaultDialogs.hit(mouseX, mouseY, cx, cy, CONTROL_WIDTH, CONTROL_HEIGHT)) {
-            Object def = state.defaultValue(setting);
-            if (def instanceof Boolean && button == 0) {
-                focusedNumeric = null;
+        Object def = state.defaultValue(setting);
+        if (def instanceof Boolean) {
+            int pillX = cx + CONTROL_WIDTH - 64;
+            if (button == 0 && VaultDialogs.hit(mouseX, mouseY, pillX, cy, 64, CONTROL_HEIGHT)) {
+                clearNumericFocus();
                 VaultDialogs.playClick();
                 state.toggleBoolean(setting);
                 return true;
             }
+        } else if (VaultDialogs.hit(mouseX, mouseY, cx, cy, CONTROL_WIDTH, CONTROL_HEIGHT)) {
             if (def instanceof Enum<?> && (button == 0 || button == 1)) {
-                focusedNumeric = null;
+                clearNumericFocus();
                 VaultDialogs.playClick();
                 state.cycleEnum(setting, button == 1 ? -1 : 1);
                 return true;
@@ -983,7 +1001,7 @@ public final class VroVaultSettingsScreen extends Screen {
             if (def instanceof Integer && button == 0) {
                 int[] range = state.intRange(setting);
                 if (VroVaultSettingsState.usesSlider(range)) {
-                    focusedNumeric = null;
+                    clearNumericFocus();
                     draggingSlider = setting;
                     draggingSliderX = cx;
                     draggingSliderW = CONTROL_WIDTH;
@@ -996,19 +1014,20 @@ public final class VroVaultSettingsScreen extends Screen {
                 int plusX = boxX + boxW + 2;
                 int step = hasShiftDown() ? 16 : 1;
                 if (VaultDialogs.hit(mouseX, mouseY, minusX, cy, STEP_BTN_WIDTH, CONTROL_HEIGHT)) {
-                    focusedNumeric = null;
+                    clearNumericFocus();
                     VaultDialogs.playClick();
                     state.stepInt(setting, -step);
                     return true;
                 }
                 if (VaultDialogs.hit(mouseX, mouseY, plusX, cy, STEP_BTN_WIDTH, CONTROL_HEIGHT)) {
-                    focusedNumeric = null;
+                    clearNumericFocus();
                     VaultDialogs.playClick();
                     state.stepInt(setting, step);
                     return true;
                 }
                 if (VaultDialogs.hit(mouseX, mouseY, boxX, cy, boxW, CONTROL_HEIGHT)) {
                     focusedNumeric = setting;
+                    numericSelectedAll = false;
                     caretTicks = 0;
                     return true;
                 }
@@ -1017,7 +1036,7 @@ public final class VroVaultSettingsScreen extends Screen {
 
         // Clicking anywhere else on the card toggles its expanded description.
         if (button == 0) {
-            focusedNumeric = null;
+            clearNumericFocus();
             VaultDialogs.playClick();
             state.toggleExpanded(setting);
             rebuildRows();
@@ -1076,10 +1095,11 @@ public final class VroVaultSettingsScreen extends Screen {
     @Override
     public boolean charTyped(char codePoint, int modifiers) {
         if (focusedNumeric != null) {
-            if (Character.isDigit(codePoint) || (codePoint == '-' && state.numericInputText(focusedNumeric).isEmpty())) {
-                String current = state.numericInputText(focusedNumeric);
-                if (current.length() < 9) {
-                    state.setNumericText(focusedNumeric, current + codePoint);
+            String base = numericSelectedAll ? "" : state.numericInputText(focusedNumeric);
+            if (Character.isDigit(codePoint) || (codePoint == '-' && base.isEmpty())) {
+                if (base.length() < 9) {
+                    numericSelectedAll = false;
+                    state.setNumericText(focusedNumeric, base + codePoint);
                 }
                 return true;
             }
@@ -1095,14 +1115,42 @@ public final class VroVaultSettingsScreen extends Screen {
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
         if (focusedNumeric != null) {
             if (keyCode == 256 || keyCode == 257 || keyCode == 335) { // ESC / Enter / Numpad Enter
-                focusedNumeric = null;
+                clearNumericFocus();
+                return true;
+            }
+            if (Screen.isSelectAll(keyCode)) {
+                numericSelectedAll = true;
+                return true;
+            }
+            if (Screen.isPaste(keyCode)) {
+                String pasted = minecraft.keyboardHandler.getClipboard();
+                String base = numericSelectedAll ? "" : state.numericInputText(focusedNumeric);
+                StringBuilder out = new StringBuilder(base);
+                if (pasted != null) {
+                    for (int i = 0; i < pasted.length() && out.length() < 9; i++) {
+                        char ch = pasted.charAt(i);
+                        if (Character.isDigit(ch) || (ch == '-' && out.length() == 0)) {
+                            out.append(ch);
+                        }
+                    }
+                }
+                numericSelectedAll = false;
+                state.setNumericText(focusedNumeric, out.toString());
                 return true;
             }
             if (keyCode == 259) { // Backspace
                 String current = state.numericInputText(focusedNumeric);
-                if (!current.isEmpty()) {
+                if (numericSelectedAll) {
+                    numericSelectedAll = false;
+                    state.setNumericText(focusedNumeric, "");
+                } else if (!current.isEmpty()) {
                     state.setNumericText(focusedNumeric, current.substring(0, current.length() - 1));
                 }
+                return true;
+            }
+            if (keyCode == 261) { // Delete
+                numericSelectedAll = false;
+                state.setNumericText(focusedNumeric, "");
                 return true;
             }
             return true;
@@ -1262,13 +1310,14 @@ public final class VroVaultSettingsScreen extends Screen {
                             List<Setting> restart = ConfigSettingStore.apply(state.changedValues());
                             state.markSaved(ConfigSettingStore.currentValues());
                             if (!restart.isEmpty()) {
-                                showRestartNoticeThen(restart, this::showBenchmarkConfirm);
+                                showRestartNoticeThen(restart, () -> showBenchmarkConfirm(false));
                             } else {
-                                showBenchmarkConfirm();
+                                showBenchmarkConfirm(false);
                             }
                         } else if (choice == 1) {
-                            state.discardChanges();
-                            showBenchmarkConfirm();
+                            // Defer discarding until the benchmark confirm dialog is actually accepted,
+                            // so cancelling on the benchmark confirm brings unsaved edits back intact.
+                            showBenchmarkConfirm(true);
                         } else {
                             showOwned(this);
                         }
@@ -1276,10 +1325,10 @@ public final class VroVaultSettingsScreen extends Screen {
             ));
             return;
         }
-        showBenchmarkConfirm();
+        showBenchmarkConfirm(false);
     }
 
-    private void showBenchmarkConfirm() {
+    private void showBenchmarkConfirm(boolean discardOnConfirm) {
         showOwned(new VaultDialogs.ConfirmDialog(
                 new TranslatableComponent("vro.benchmark.confirm.title"),
                 new TranslatableComponent("vro.benchmark.confirm.message"),
@@ -1287,6 +1336,9 @@ public final class VroVaultSettingsScreen extends Screen {
                     if (!confirmed) {
                         showOwned(this);
                         return;
+                    }
+                    if (discardOnConfirm) {
+                        state.discardChanges();
                     }
                     minecraft.setScreen(null);
                     if (minecraft.player != null) {

@@ -3,6 +3,7 @@ package dev.hoyin1600p.vault_render_optimization.client.config.ui;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.net.URL;
@@ -134,6 +135,16 @@ class VaultUiThemeTest {
             // null style -> falls back to GuiStyle.DARK.getPalette() (Opus NIT).
             guiStyleOpt.getClass().getField("current").set(guiStyleOpt, null);
             assertEquals(0x333333, hooks.readCurrentPalette().panel());
+
+            // Exceptions thrown by drawAction must propagate and never re-run drawAction.
+            AtomicInteger throwingCalls = new AtomicInteger();
+            IllegalStateException thrown = assertThrows(IllegalStateException.class, () ->
+                    hooks.invokeDrawWithOwnColours(() -> {
+                        throwingCalls.incrementAndGet();
+                        throw new IllegalStateException("boom");
+                    }));
+            assertEquals("boom", thrown.getMessage());
+            assertEquals(1, throwingCalls.get());
         }
     }
 

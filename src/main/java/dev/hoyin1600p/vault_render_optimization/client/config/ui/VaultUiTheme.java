@@ -8,6 +8,7 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiComponent;
+import net.minecraft.network.chat.TranslatableComponent;
 
 /**
  * Vault Hunters-aligned visual theme and drawing helpers with zero compile-time dependency on
@@ -231,7 +232,7 @@ public final class VaultUiTheme {
         GuiComponent.fill(pose, knobX, ty + 1, knobX + knobW, ty + trackH - 1, 0xFFF2F2F2);
         GuiComponent.fill(pose, knobX, ty + trackH - 2, knobX + knobW, ty + trackH - 1, 0xFFA0A0A0);
 
-        String stateText = value ? "ON" : "OFF";
+        String stateText = new TranslatableComponent(value ? "options.on" : "options.off").getString();
         int stateColor = value ? (p.light() ? 0x1E7826 : 0x55FF55) : p.summaryRgb();
         int lx = tx + trackW + 6;
         int ly = y + (h - 8) / 2;
@@ -402,11 +403,25 @@ public final class VaultUiTheme {
     ) {
         void invokeDrawWithOwnColours(Runnable drawAction) {
             if (drawWithOwnColours != null) {
+                boolean[] started = new boolean[1];
                 try {
-                    drawWithOwnColours.invokeExact(drawAction);
+                    drawWithOwnColours.invokeExact((Runnable) () -> {
+                        started[0] = true;
+                        drawAction.run();
+                    });
                     return;
-                } catch (Throwable ignored) {
-                    // Fall through to direct draw if the reflective handle ever fails.
+                } catch (Throwable failure) {
+                    if (started[0]) {
+                        if (failure instanceof RuntimeException re) {
+                            throw re;
+                        }
+                        if (failure instanceof Error err) {
+                            throw err;
+                        }
+                        throw new RuntimeException(failure);
+                    }
+                    // Fall through to direct draw only when the reflective handle invocation
+                    // itself failed before drawAction began.
                 }
             }
             drawAction.run();

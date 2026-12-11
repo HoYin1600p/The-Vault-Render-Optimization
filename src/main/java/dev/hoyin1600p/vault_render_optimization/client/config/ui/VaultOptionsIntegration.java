@@ -31,6 +31,7 @@ public final class VaultOptionsIntegration {
     private static final String OPTIONS_MENU_TAB_CLASS =
             "iskallia.vault.client.gui.screen.options.OptionsMenuTab";
 
+    // Fixed English strings match Vault Hunters' own OptionsCatalogue entries, which are unlocalized.
     static final String ENTRY_ID = "vro_settings";
     static final String SECTION_NAME = "Optimization Mods";
     static final String ENTRY_LABEL = "Vault Render Optimization";

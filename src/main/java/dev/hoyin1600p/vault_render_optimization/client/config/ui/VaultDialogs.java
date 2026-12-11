@@ -8,6 +8,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.TranslatableComponent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.FormattedCharSequence;
 
@@ -40,7 +41,13 @@ final class VaultDialogs {
         private int cancelX;
 
         ConfirmDialog(Component title, Component message, Consumer<Boolean> callback) {
-            this(title, message, "Confirm", "Cancel", callback);
+            this(
+                    title,
+                    message,
+                    new TranslatableComponent("vro.config.dialog.confirm").getString(),
+                    new TranslatableComponent("gui.cancel").getString(),
+                    callback
+            );
         }
 
         ConfirmDialog(
@@ -347,7 +354,8 @@ final class VaultDialogs {
                 }
 
                 boolean overOk = hit(mouseX, mouseY, btnX, btnY, btnW, 20);
-                VaultUiTheme.drawVaultButton(pose, font, btnX, btnY, btnW, 20, "OK", overOk, false, p);
+                String okLabel = new TranslatableComponent("gui.ok").getString();
+                VaultUiTheme.drawVaultButton(pose, font, btnX, btnY, btnW, 20, okLabel, overOk, false, p);
             });
         }
 
