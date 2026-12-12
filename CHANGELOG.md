@@ -5,6 +5,15 @@ All notable changes to The Vault Render Optimization are recorded here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.1.1] - 2026-12-12
+
+Critical hotfix resolving a `NoSuchMethodError` crash while rendering chunks with Embeddium on clients running LWJGL `3.2.3+` / `3.3.1+` (common on Prism Launcher, macOS, ARM, and custom LWJGL overrides).
+See [2.1.1 release notes](docs/releases/2.1.1.md) for full details.
+
+### Fixed
+
+- **Embeddium terrain batch cache crash on LWJGL `3.2.3+` / `3.3.1+` (`RegionDrawBatchCache`, `LwjglAbiCompatibilityTest`):** Forge 1.18.2 compiles against LWJGL `3.2.2`, where `MemoryUtil.memFree(PointerBuffer)` exists, but LWJGL `3.2.3+` replaced that overload with `MemoryUtil.memFree(CustomBuffer)`. Calling `this.bufPointer.free()` (inherited from `CustomBuffer.free()`, binary-compatible across LWJGL `3.2.1`–`3.4.x`) fixes the `NoSuchMethodError` in `RegionDrawBatchCache$CompactIndexBatch.delete()`, guarded by an ASM bytecode regression test scanning all compiled VRO classes.
+
 ## [2.1.0] - 2026-12-11
 
 Critical UI and Vault compatibility release replacing Cloth Config with a built-in Vault Hunters-styled settings screen, integrating directly into Vault Hunters' Options tab with live update badges, and switching Vault upstream fix detection from `.class` byte scans to Forge mod-version metadata.

@@ -369,7 +369,10 @@ public final class RegionDrawBatchCache {
 
         void delete() {
             if (this.bufPointer != null) {
-                MemoryUtil.memFree(this.bufPointer);
+                // Use CustomBuffer.free() instead of MemoryUtil.memFree(PointerBuffer):
+                // LWJGL 3.2.3+ replaced memFree(PointerBuffer) with memFree(CustomBuffer),
+                // breaking jars compiled against Forge 1.18.2's LWJGL 3.2.2 on LWJGL 3.3.x.
+                this.bufPointer.free();
                 this.bufPointer = null;
             }
             if (this.bufCount != null) {
