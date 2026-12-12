@@ -4,7 +4,7 @@ Critical hotfix for Minecraft 1.18.2 Forge (client-only) fixing an Embeddium chu
 
 ## Fixed
 
-- **Embeddium chunk rendering crash on LWJGL 3.2.3+ / 3.3.1+:** Fixed `NoSuchMethodError: MemoryUtil.memFree(PointerBuffer)` inside `RegionDrawBatchCache` on Prism Launcher, macOS, ARM, and other setups using LWJGL 3.2.3 or newer, by freeing pointer buffers through `CustomBuffer.free()` (binary-compatible across LWJGL 3.2.1 through 3.4.x).
+- **Embeddium chunk rendering crash on LWJGL 3.2.3+ / 3.3.1+:** Fixed `NoSuchMethodError: MemoryUtil.memFree(PointerBuffer)` inside `RegionDrawBatchCache` on Prism Launcher, macOS, ARM, and other setups using LWJGL 3.2.3 or newer, by freeing pointer buffers through `CustomBuffer.free()` (binary-compatible across LWJGL 3.2.2 through 3.4.x).
 
 VRO remains client-only: stop Minecraft, replace `vault_render_optimization.2.1.0.jar` with `vault_render_optimization.2.1.1.jar`, and keep only one version in your `mods` folder.
 

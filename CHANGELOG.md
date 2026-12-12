@@ -12,7 +12,7 @@ See [2.1.1 release notes](docs/releases/2.1.1.md) for full details.
 
 ### Fixed
 
-- **Embeddium terrain batch cache crash on LWJGL `3.2.3+` / `3.3.1+` (`RegionDrawBatchCache`, `LwjglAbiCompatibilityTest`):** Forge 1.18.2 compiles against LWJGL `3.2.2`, where `MemoryUtil.memFree(PointerBuffer)` exists, but LWJGL `3.2.3+` replaced that overload with `MemoryUtil.memFree(CustomBuffer)`. Calling `this.bufPointer.free()` (inherited from `CustomBuffer.free()`, binary-compatible across LWJGL `3.2.1`–`3.4.x`) fixes the `NoSuchMethodError` in `RegionDrawBatchCache$CompactIndexBatch.delete()`, guarded by an ASM bytecode regression test scanning all compiled VRO classes.
+- **Embeddium terrain batch cache crash on LWJGL `3.2.3+` / `3.3.1+` (`RegionDrawBatchCache`, `LwjglAbiCompatibilityTest`):** Forge 1.18.2 compiles against LWJGL `3.2.2`, where `MemoryUtil.memFree(PointerBuffer)` exists, but LWJGL `3.2.3+` replaced that overload with `MemoryUtil.memFree(CustomBuffer)`. Calling `this.bufPointer.free()` (inherited from `CustomBuffer.free()`, binary-compatible across LWJGL `3.2.2`–`3.4.x`) fixes the `NoSuchMethodError` in `RegionDrawBatchCache$CompactIndexBatch.delete()`, guarded by an ASM bytecode ABI test verifying every `org/lwjgl` method and field reference in VRO against LWJGL `3.3.1`.
 
 ## [2.1.0] - 2026-12-11
 
