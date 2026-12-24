@@ -16,6 +16,8 @@ import java.util.WeakHashMap;
 import java.util.function.Supplier;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 
 /**
  * Bounded LRU cache of GPU-resident {@link VertexBuffer}s baked from rigid Minecraft
@@ -27,6 +29,7 @@ import net.minecraft.client.renderer.texture.TextureAtlasSprite;
  * left on vanilla's CPU path to avoid VBO churn or visual mismatch.</p>
  */
 public final class StaticModelPartVboCache {
+    private static final Logger LOGGER = LogManager.getLogger(StaticModelPartVboCache.class);
     static final int MAX_TOTAL_VBOS = 512;
     private static final int DYNAMIC_CHILD_THRESHOLD = 3;
     // BufferBuilder multiplies its capacity argument by 6 internally (16384 -> 96 KiB reused across all bakes).
@@ -284,12 +287,14 @@ public final class StaticModelPartVboCache {
         if (builder.building()) {
             try {
                 builder.end();
-            } catch (RuntimeException ignored) {
+            } catch (RuntimeException endFailure) {
+                LOGGER.debug("Failed to end static model-part bake buffer during cleanup", endFailure);
             }
         }
         try {
             builder.discard();
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException discardFailure) {
+            LOGGER.debug("Failed to discard static model-part bake buffer during cleanup", discardFailure);
         }
         if (builder.building() && bakeBuilder == builder) {
             // BufferBuilder.discard() does not clear the building flag in 1.18.2.

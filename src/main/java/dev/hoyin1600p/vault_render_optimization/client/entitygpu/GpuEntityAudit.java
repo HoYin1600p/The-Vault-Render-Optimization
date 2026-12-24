@@ -6,6 +6,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.AnnotationNode;
 import org.objectweb.asm.tree.ClassNode;
@@ -27,6 +29,7 @@ import org.objectweb.asm.tree.MethodNode;
  * </ul>
  */
 public final class GpuEntityAudit {
+    private static final Logger LOGGER = LogManager.getLogger(GpuEntityAudit.class);
     static final String MIXIN_MERGED = "Lorg/spongepowered/asm/mixin/transformer/meta/MixinMerged;";
     static final String VRO_PREFIX = "dev.hoyin1600p.vault_render_optimization.";
     static final List<String> RENDERER_COMPILE_OVERWRITES = List.of(
@@ -320,7 +323,8 @@ public final class GpuEntityAudit {
                 if (loading.getModFileById(ModIds.EMBEDDIUM) != null) return true;
                 if (loading.getModFileById(ModIds.RUBIDIUM) != null) return false;
             }
-        } catch (Throwable ignored) {
+        } catch (RuntimeException | LinkageError failure) {
+            LOGGER.debug("LoadingModList unavailable while checking Embeddium runtime", failure);
         }
         try {
             net.minecraftforge.fml.ModList mods = net.minecraftforge.fml.ModList.get();
@@ -328,7 +332,8 @@ public final class GpuEntityAudit {
                 if (mods.isLoaded(ModIds.EMBEDDIUM)) return true;
                 if (mods.isLoaded(ModIds.RUBIDIUM)) return false;
             }
-        } catch (Throwable ignored) {
+        } catch (RuntimeException | LinkageError failure) {
+            LOGGER.debug("ModList unavailable while checking Embeddium runtime", failure);
         }
         ClassLoader loader = GpuEntityAudit.class.getClassLoader();
         return loader != null && loader.getResource("org/embeddedt/embeddium/api/BlockRendererRegistry.class") != null;

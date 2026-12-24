@@ -404,14 +404,15 @@ try {
         Add-Matches -Category "new commit metadata $commit" -Lines @(
             $metadata | Select-String -SimpleMatch $privateIdentity -CaseSensitive:$false
         )
-        $identityFields = ((& git -C $repositoryDirectory show -s --format='%H|%ae|%ce' $commit) -split '\|', 3)
-        if ($identityFields.Count -ne 3) {
+        $identityFields = ((& git -C $repositoryDirectory show -s --format='%H|%ae|%cn|%ce' $commit) -split '\|', 4)
+        if ($identityFields.Count -ne 4) {
             throw "Unable to parse commit email metadata for $commit."
         }
         if (-not $approvedPublicEmails.Contains($identityFields[1])) {
             $findings.Add("unapproved author email $commit`: [UNAPPROVED_EMAIL]")
         }
-        if (-not $approvedPublicEmails.Contains($identityFields[2])) {
+        $isGitHubMergeCommitter = ($identityFields[2] -ceq 'GitHub' -and $identityFields[3] -ieq 'noreply@github.com')
+        if (-not $approvedPublicEmails.Contains($identityFields[3]) -and -not $isGitHubMergeCommitter) {
             $findings.Add("unapproved committer email $commit`: [UNAPPROVED_EMAIL]")
         }
     }

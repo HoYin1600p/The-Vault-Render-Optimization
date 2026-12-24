@@ -171,7 +171,9 @@ public final class ConfigSettingStore {
                     if (prev != null) {
                         try {
                             setConfigValue(setting, prev);
-                        } catch (RuntimeException ignored) {
+                        } catch (RuntimeException restoreFailure) {
+                            VaultRenderOptimization.LOGGER.debug(
+                                    "Failed to restore previous in-memory value for {}", setting.id(), restoreFailure);
                         }
                     }
                 });

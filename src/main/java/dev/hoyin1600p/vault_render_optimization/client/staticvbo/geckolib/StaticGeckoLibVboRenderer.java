@@ -427,12 +427,16 @@ public final class StaticGeckoLibVboRenderer {
         if (builder.building()) {
             try {
                 builder.end();
-            } catch (RuntimeException ignored) {
+            } catch (RuntimeException endFailure) {
+                VaultRenderOptimization.LOGGER.debug(
+                        "Failed to end static GeckoLib bake buffer during cleanup", endFailure);
             }
         }
         try {
             builder.discard();
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException discardFailure) {
+            VaultRenderOptimization.LOGGER.debug(
+                    "Failed to discard static GeckoLib bake buffer during cleanup", discardFailure);
         }
         if (builder.building() && bakeBuilder == builder) {
             // BufferBuilder.discard() does not clear the building flag in 1.18.2.

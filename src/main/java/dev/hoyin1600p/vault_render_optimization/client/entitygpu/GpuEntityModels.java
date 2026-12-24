@@ -283,7 +283,8 @@ public final class GpuEntityModels {
         if (backend != null) {
             try {
                 backend.close();
-            } catch (Throwable ignored) {
+            } catch (RuntimeException | LinkageError failure) {
+                VaultRenderOptimization.LOGGER.debug("Failed to close GPU entity backend after failure", failure);
             }
             backend = null;
         }
@@ -432,7 +433,9 @@ public final class GpuEntityModels {
             if (backend != null) {
                 try {
                     backend.close();
-                } catch (Throwable ignored) {
+                } catch (RuntimeException | LinkageError closeFailure) {
+                    failure.addSuppressed(closeFailure);
+                    VaultRenderOptimization.LOGGER.debug("Failed to close GPU entity backend during initialization cleanup", closeFailure);
                 }
                 backend = null;
             }
