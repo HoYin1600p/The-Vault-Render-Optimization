@@ -7,11 +7,13 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexBuffer;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
+import dev.hoyin1600p.vault_render_optimization.client.entitygpu.OculusExtendedEntity;
 import java.util.Collections;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.WeakHashMap;
+import java.util.function.Supplier;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 
@@ -27,12 +29,16 @@ import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 public final class StaticModelPartVboCache {
     static final int MAX_TOTAL_VBOS = 512;
     private static final int DYNAMIC_CHILD_THRESHOLD = 3;
+    // BufferBuilder multiplies its capacity argument by 6 internally (16384 -> 96 KiB reused across all bakes).
+    private static final int INITIAL_BAKE_CAPACITY = 16384;
 
     private final LinkedHashMap<BaseKey, VertexBuffer> baseCache = new LinkedHashMap<>(128, 0.75F, true);
     private final LinkedHashMap<GlintKey, VertexBuffer> glintCache = new LinkedHashMap<>(64, 0.75F, true);
     private final Map<ModelPart, ChildMotionState> childMotion = Collections.synchronizedMap(new WeakHashMap<>());
     private final PoseStack bakePose = new PoseStack();
+    private final int[] irisIdScratch = new int[2];
 
+    private BufferBuilder bakeBuilder;
     private boolean baking;
     private int totalVbos;
 
@@ -55,6 +61,38 @@ public final class StaticModelPartVboCache {
         glintCache.clear();
         childMotion.clear();
         totalVbos = 0;
+    }
+
+    BufferBuilder acquireBakeBuilder(Supplier<BufferBuilder> factory) {
+        if (baking) {
+            return null;
+        }
+        if (bakeBuilder == null) {
+            bakeBuilder = factory.get();
+        }
+        return bakeBuilder;
+    }
+
+    private static boolean isExtendedFormat(VertexFormat format) {
+        return format != DefaultVertexFormat.NEW_ENTITY && format != DefaultVertexFormat.POSITION_TEX;
+    }
+
+    private static boolean readIrisIds(VertexFormat format, int[] out) {
+        if (!isExtendedFormat(format)) {
+            out[0] = 0;
+            out[1] = 0;
+            return true;
+        }
+        if (!OculusExtendedEntity.installed()) {
+            return false;
+        }
+        try {
+            out[0] = OculusExtendedEntity.idsWord();
+            out[1] = OculusExtendedEntity.itemWord();
+            return true;
+        } catch (RuntimeException | LinkageError ignored) {
+            return false;
+        }
     }
 
     /**
@@ -129,14 +167,17 @@ public final class StaticModelPartVboCache {
             float blue,
             float alpha
     ) {
+        if (!readIrisIds(targetFormat, irisIdScratch)) {
+            return null;
+        }
         int packedColor = packRgba(red, green, blue, alpha);
         BaseKey key = new BaseKey(System.identityHashCode(root), root, childPoseHash, targetFormat, sprite,
-                packedLight, packedOverlay, packedColor);
+                packedLight, packedOverlay, packedColor, irisIdScratch[0], irisIdScratch[1]);
         VertexBuffer existing = baseCache.get(key);
         if (existing != null) {
             return existing;
         }
-        VertexBuffer uploaded = bakePart(root, estimatedCubes, targetFormat, sprite,
+        VertexBuffer uploaded = bakePart(root, targetFormat, sprite,
                 packedLight, packedOverlay, red, green, blue, alpha);
         if (uploaded == null) {
             return null;
@@ -153,12 +194,16 @@ public final class StaticModelPartVboCache {
             int estimatedCubes,
             VertexFormat targetFormat
     ) {
-        GlintKey key = new GlintKey(System.identityHashCode(root), root, childPoseHash, targetFormat);
+        if (!readIrisIds(targetFormat, irisIdScratch)) {
+            return null;
+        }
+        GlintKey key = new GlintKey(System.identityHashCode(root), root, childPoseHash, targetFormat,
+                irisIdScratch[0], irisIdScratch[1]);
         VertexBuffer existing = glintCache.get(key);
         if (existing != null) {
             return existing;
         }
-        VertexBuffer uploaded = bakePart(root, estimatedCubes, targetFormat, null, 0, 0, 1.0F, 1.0F, 1.0F, 1.0F);
+        VertexBuffer uploaded = bakePart(root, targetFormat, null, 0, 0, 1.0F, 1.0F, 1.0F, 1.0F);
         if (uploaded == null) {
             return null;
         }
@@ -170,7 +215,6 @@ public final class StaticModelPartVboCache {
 
     private VertexBuffer bakePart(
             ModelPart root,
-            int estimatedCubes,
             VertexFormat targetFormat,
             TextureAtlasSprite sprite,
             int packedLight,
@@ -181,9 +225,10 @@ public final class StaticModelPartVboCache {
             float alpha
     ) {
         RenderSystem.assertOnRenderThread();
-        int estimatedVertices = Math.max(24, estimatedCubes * 24);
-        int stride = Math.max(DefaultVertexFormat.NEW_ENTITY.getVertexSize(), targetFormat.getVertexSize());
-        BufferBuilder builder = new BufferBuilder(estimatedVertices * stride + 256);
+        BufferBuilder builder = acquireBakeBuilder(() -> new BufferBuilder(INITIAL_BAKE_CAPACITY));
+        if (builder == null) {
+            return null;
+        }
 
         float origX = root.x;
         float origY = root.y;
@@ -193,6 +238,7 @@ public final class StaticModelPartVboCache {
         float origZRot = root.zRot;
 
         baking = true;
+        boolean uploaded = false;
         try {
             root.x = 0.0F;
             root.y = 0.0F;
@@ -210,7 +256,20 @@ public final class StaticModelPartVboCache {
                 bakePose.popPose();
             }
             builder.end();
+
+            VertexBuffer vbo = new VertexBuffer();
+            try {
+                vbo.upload(builder);
+                uploaded = true;
+                return vbo;
+            } catch (RuntimeException | LinkageError error) {
+                vbo.close();
+                throw error;
+            }
         } finally {
+            if (!uploaded) {
+                resetFailedBakeBuilder(builder);
+            }
             root.x = origX;
             root.y = origY;
             root.z = origZ;
@@ -219,14 +278,22 @@ public final class StaticModelPartVboCache {
             root.zRot = origZRot;
             baking = false;
         }
+    }
 
-        VertexBuffer vbo = new VertexBuffer();
+    private void resetFailedBakeBuilder(BufferBuilder builder) {
+        if (builder.building()) {
+            try {
+                builder.end();
+            } catch (RuntimeException ignored) {
+            }
+        }
         try {
-            vbo.upload(builder);
-            return vbo;
-        } catch (RuntimeException | LinkageError error) {
-            vbo.close();
-            throw error;
+            builder.discard();
+        } catch (RuntimeException ignored) {
+        }
+        if (builder.building() && bakeBuilder == builder) {
+            // BufferBuilder.discard() does not clear the building flag in 1.18.2.
+            bakeBuilder = null;
         }
     }
 
@@ -327,7 +394,7 @@ public final class StaticModelPartVboCache {
         }
     }
 
-    private static final class BaseKey {
+    static final class BaseKey {
         final int identityHash;
         final ModelPart part;
         final long childPoseHash;
@@ -336,10 +403,12 @@ public final class StaticModelPartVboCache {
         final int packedLight;
         final int packedOverlay;
         final int packedColor;
+        final int irisIds;
+        final int irisItem;
         final int hashCode;
 
         BaseKey(int identityHash, ModelPart part, long childPoseHash, VertexFormat format, TextureAtlasSprite sprite,
-                int packedLight, int packedOverlay, int packedColor) {
+                int packedLight, int packedOverlay, int packedColor, int irisIds, int irisItem) {
             this.identityHash = identityHash;
             this.part = part;
             this.childPoseHash = childPoseHash;
@@ -348,6 +417,8 @@ public final class StaticModelPartVboCache {
             this.packedLight = packedLight;
             this.packedOverlay = packedOverlay;
             this.packedColor = packedColor;
+            this.irisIds = irisIds;
+            this.irisItem = irisItem;
             int h = identityHash;
             h = 31 * h + Long.hashCode(childPoseHash);
             h = 31 * h + System.identityHashCode(format);
@@ -355,6 +426,8 @@ public final class StaticModelPartVboCache {
             h = 31 * h + packedLight;
             h = 31 * h + packedOverlay;
             h = 31 * h + packedColor;
+            h = 31 * h + irisIds;
+            h = 31 * h + irisItem;
             this.hashCode = h;
         }
 
@@ -373,25 +446,33 @@ public final class StaticModelPartVboCache {
                     && this.sprite == other.sprite
                     && this.packedLight == other.packedLight
                     && this.packedOverlay == other.packedOverlay
-                    && this.packedColor == other.packedColor;
+                    && this.packedColor == other.packedColor
+                    && this.irisIds == other.irisIds
+                    && this.irisItem == other.irisItem;
         }
     }
 
-    private static final class GlintKey {
+    static final class GlintKey {
         final int identityHash;
         final ModelPart part;
         final long childPoseHash;
         final VertexFormat format;
+        final int irisIds;
+        final int irisItem;
         final int hashCode;
 
-        GlintKey(int identityHash, ModelPart part, long childPoseHash, VertexFormat format) {
+        GlintKey(int identityHash, ModelPart part, long childPoseHash, VertexFormat format, int irisIds, int irisItem) {
             this.identityHash = identityHash;
             this.part = part;
             this.childPoseHash = childPoseHash;
             this.format = format;
+            this.irisIds = irisIds;
+            this.irisItem = irisItem;
             int h = identityHash;
             h = 31 * h + Long.hashCode(childPoseHash);
             h = 31 * h + System.identityHashCode(format);
+            h = 31 * h + irisIds;
+            h = 31 * h + irisItem;
             this.hashCode = h;
         }
 
@@ -406,7 +487,9 @@ public final class StaticModelPartVboCache {
             if (!(obj instanceof GlintKey other)) return false;
             return this.part == other.part
                     && this.childPoseHash == other.childPoseHash
-                    && this.format == other.format;
+                    && this.format == other.format
+                    && this.irisIds == other.irisIds
+                    && this.irisItem == other.irisItem;
         }
     }
 }

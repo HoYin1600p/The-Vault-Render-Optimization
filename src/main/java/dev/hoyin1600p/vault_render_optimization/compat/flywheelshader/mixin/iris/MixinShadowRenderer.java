@@ -28,7 +28,7 @@ public class MixinShadowRenderer {
     }
 
 
-    @Inject(method = "renderShadows",at = @At("TAIL"))
+    @Inject(method = "renderShadows", at = @At("RETURN"))
     private void injectRenderShadowTail(LevelRendererAccessor levelRendererAccessor, Camera camera, CallbackInfo ci){
         if (!RenderLayerEventStateManager.isRenderingShadow()) {
             return;

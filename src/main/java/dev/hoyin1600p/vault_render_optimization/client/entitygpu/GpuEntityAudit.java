@@ -1,5 +1,6 @@
 package dev.hoyin1600p.vault_render_optimization.client.entitygpu;
 
+import dev.hoyin1600p.vault_render_optimization.util.ModIds;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -310,12 +311,45 @@ public final class GpuEntityAudit {
         return null;
     }
 
+    static boolean isEmbeddiumRuntime() {
+        // Embeddium registers the "embeddium" mod id (even when aliasing "rubidium") and ships
+        // org.embeddedt.embeddium classes; standalone Rubidium 0.5.x has neither.
+        try {
+            net.minecraftforge.fml.loading.LoadingModList loading = net.minecraftforge.fml.loading.LoadingModList.get();
+            if (loading != null) {
+                if (loading.getModFileById(ModIds.EMBEDDIUM) != null) return true;
+                if (loading.getModFileById(ModIds.RUBIDIUM) != null) return false;
+            }
+        } catch (Throwable ignored) {
+        }
+        try {
+            net.minecraftforge.fml.ModList mods = net.minecraftforge.fml.ModList.get();
+            if (mods != null) {
+                if (mods.isLoaded(ModIds.EMBEDDIUM)) return true;
+                if (mods.isLoaded(ModIds.RUBIDIUM)) return false;
+            }
+        } catch (Throwable ignored) {
+        }
+        ClassLoader loader = GpuEntityAudit.class.getClassLoader();
+        return loader != null && loader.getResource("org/embeddedt/embeddium/api/BlockRendererRegistry.class") != null;
+    }
+
+    static boolean isEmbeddiumOverwrite(String mixin, boolean embeddiumRuntime) {
+        if (mixin.startsWith("org.embeddedt.embeddium.")) return true;
+        return embeddiumRuntime && mixin.startsWith("me.jellysquid.mods.sodium.");
+    }
+
     /**
      * {@code renderQuadList} must carry VRO's hook, may be Embeddium's overwrite (EMBEDDIUM writer) or vanilla's
-     * body (FORGE writer), and may only carry the reviewed foreign hooks before VRO's. Reports the writer to
-     * {@link GpuItems}; a problem keeps items on the CPU only.
+     * body (FORGE writer), and may only carry the reviewed foreign hooks before VRO's. Standalone Rubidium's
+     * writer differs in lighting and normals and is refused. Reports the writer to {@link GpuItems}; a problem
+     * keeps items on the CPU only.
      */
     static String itemWriter(ClassNode node, String vroMixin) {
+        return itemWriter(node, vroMixin, isEmbeddiumRuntime());
+    }
+
+    static String itemWriter(ClassNode node, String vroMixin, boolean embeddiumRuntime) {
         MethodNode method = find(node, ITEM_QUAD_LIST);
         String problem = null;
         ItemWriter writer = ItemWriter.FORGE;
@@ -324,8 +358,16 @@ public final class GpuEntityAudit {
         } else {
             String owner = mergedFrom(method);
             if (owner != null) {
-                if (ITEM_WRITER_OVERWRITES.stream().anyMatch(owner::startsWith)) writer = ItemWriter.EMBEDDIUM;
-                else problem = ITEM_QUAD_LIST.description() + " is overwritten by " + owner;
+                if (ITEM_WRITER_OVERWRITES.stream().anyMatch(owner::startsWith)) {
+                    if (isEmbeddiumOverwrite(owner, embeddiumRuntime)) {
+                        writer = ItemWriter.EMBEDDIUM;
+                    } else {
+                        problem = ITEM_QUAD_LIST.description() + " is overwritten by Rubidium (" + owner
+                                + "), whose lighting and normal behavior differ from Embeddium";
+                    }
+                } else {
+                    problem = ITEM_QUAD_LIST.description() + " is overwritten by " + owner;
+                }
             }
             boolean vroSeen = false;
             for (AbstractInsnNode insn : method.instructions) {
@@ -333,7 +375,10 @@ public final class GpuEntityAudit {
                 if (!(insn instanceof MethodInsnNode call) || !call.owner.equals(node.name)) continue;
                 MethodNode callee = find(node, call.name, call.desc);
                 String handler = callee == null ? null : mergedFrom(callee);
-                if (handler == null || ITEM_WRITER_OVERWRITES.stream().anyMatch(handler::startsWith)) continue;
+                if (handler == null || (ITEM_WRITER_OVERWRITES.stream().anyMatch(handler::startsWith)
+                        && isEmbeddiumOverwrite(handler, embeddiumRuntime))) {
+                    continue;
+                }
                 if (handler.equals(vroMixin)) {
                     vroSeen = true;
                 } else if (handler.startsWith(VRO_PREFIX)) {
@@ -354,6 +399,10 @@ public final class GpuEntityAudit {
 
     /** Same rules as {@link #itemWriter} for {@code ModelBlockRenderer.renderModel}; no foreign hooks are allowed. */
     static String blockModelWriter(ClassNode node, String vroMixin) {
+        return blockModelWriter(node, vroMixin, isEmbeddiumRuntime());
+    }
+
+    static String blockModelWriter(ClassNode node, String vroMixin, boolean embeddiumRuntime) {
         MethodNode method = find(node, BLOCK_RENDER_MODEL);
         String problem = null;
         ItemWriter writer = ItemWriter.FORGE;
@@ -362,8 +411,16 @@ public final class GpuEntityAudit {
         } else {
             String owner = mergedFrom(method);
             if (owner != null) {
-                if (BLOCK_MODEL_OVERWRITES.stream().anyMatch(owner::startsWith)) writer = ItemWriter.EMBEDDIUM;
-                else problem = BLOCK_RENDER_MODEL.description() + " is overwritten by " + owner;
+                if (BLOCK_MODEL_OVERWRITES.stream().anyMatch(owner::startsWith)) {
+                    if (isEmbeddiumOverwrite(owner, embeddiumRuntime)) {
+                        writer = ItemWriter.EMBEDDIUM;
+                    } else {
+                        problem = BLOCK_RENDER_MODEL.description() + " is overwritten by Rubidium (" + owner
+                                + "), whose normal behavior differs from Embeddium";
+                    }
+                } else {
+                    problem = BLOCK_RENDER_MODEL.description() + " is overwritten by " + owner;
+                }
             }
             boolean vroSeen = false;
             for (AbstractInsnNode insn : method.instructions) {
@@ -371,7 +428,10 @@ public final class GpuEntityAudit {
                 if (!(insn instanceof MethodInsnNode call) || !call.owner.equals(node.name)) continue;
                 MethodNode callee = find(node, call.name, call.desc);
                 String handler = callee == null ? null : mergedFrom(callee);
-                if (handler == null || BLOCK_MODEL_OVERWRITES.stream().anyMatch(handler::startsWith)) continue;
+                if (handler == null || (BLOCK_MODEL_OVERWRITES.stream().anyMatch(handler::startsWith)
+                        && isEmbeddiumOverwrite(handler, embeddiumRuntime))) {
+                    continue;
+                }
                 if (handler.equals(vroMixin)) vroSeen = true;
                 else if (!handler.startsWith(VRO_PREFIX)) problem = BLOCK_RENDER_MODEL.description() + " is modified by " + handler;
             }

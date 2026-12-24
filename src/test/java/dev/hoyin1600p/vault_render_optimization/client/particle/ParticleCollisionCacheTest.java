@@ -138,6 +138,42 @@ class ParticleCollisionCacheTest {
         }
     }
 
+    @Test
+    void checkedSweptCellVolumeHandlesOverflowNonFiniteAndLargeBoxes() {
+        AABB small = new AABB(0.0, 0.0, 0.0, 1.0, 1.0, 1.0);
+        long smallVolume = ParticleCollisionCache.checkedSweptCellVolume(small);
+        assertTrue(smallVolume > 0L && smallVolume <= ParticleCollisionCache.MAX_QUERY_CELL_VOLUME);
+        assertTrue(ParticleCollisionCache.shouldUseCacheForQuery(smallVolume, 0));
+
+        AABB huge = new AABB(0.0, 0.0, 0.0, 50.0, 50.0, 50.0);
+        long hugeVolume = ParticleCollisionCache.checkedSweptCellVolume(huge);
+        assertTrue(hugeVolume > ParticleCollisionCache.MAX_QUERY_CELL_VOLUME);
+        assertFalse(ParticleCollisionCache.shouldUseCacheForQuery(hugeVolume, 0));
+
+        AABB overflow = new AABB(Integer.MAX_VALUE - 0.5, 0.0, 0.0, Integer.MAX_VALUE + 0.5, 1.0, 1.0);
+        assertEquals(-1L, ParticleCollisionCache.checkedSweptCellVolume(overflow));
+        assertFalse(ParticleCollisionCache.shouldUseCacheForQuery(-1L, 0));
+
+        AABB nonFinite = new AABB(Double.NaN, 0.0, 0.0, 1.0, 1.0, 1.0);
+        assertEquals(-1L, ParticleCollisionCache.checkedSweptCellVolume(nonFinite));
+
+        assertFalse(ParticleCollisionCache.shouldUseCacheForQuery(
+                smallVolume, ParticleCollisionCache.MAX_CACHED_CELLS_PER_TICK));
+    }
+
+    @Test
+    void collectSkipsIterationWhenBoundsOverflow() {
+        AABB overflow = new AABB(Integer.MAX_VALUE - 0.5, 0.0, 0.0, Integer.MAX_VALUE + 0.5, 1.0, 1.0);
+        List<VoxelShape> out = new ArrayList<>();
+        int[] calls = {0};
+        ParticleCollisionCache.collect(overflow, (x, y, z) -> {
+            calls[0]++;
+            return null;
+        }, out);
+        assertEquals(0, calls[0]);
+        assertTrue(out.isEmpty());
+    }
+
     private static double snap(Random random, double value) {
         return random.nextInt(4) == 0 ? Math.round(value * 2) / 2.0 : value;
     }

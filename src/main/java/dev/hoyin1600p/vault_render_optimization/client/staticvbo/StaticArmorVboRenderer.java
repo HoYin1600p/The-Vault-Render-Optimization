@@ -54,6 +54,8 @@ public final class StaticArmorVboRenderer {
 
     // Active scope state on the render thread (zero allocation per armor piece).
     private static boolean scopeActive;
+    private static boolean scopeBaseRenderStateActive;
+    private static boolean scopeIrisEntityWrapped;
     private static MultiBufferSource scopeBuffer;
     private static RenderType scopeBaseRenderType;
     private static boolean scopeGlint;
@@ -90,19 +92,32 @@ public final class StaticArmorVboRenderer {
         return scopeActive && !CACHE.isBaking();
     }
 
+    public static void resetScope() {
+        if (!scopeActive && !scopeBaseRenderStateActive && !scopeEntityShardActive && PENDING_GLINTS.isEmpty()) {
+            return;
+        }
+        teardownBasePass(true);
+        PENDING_GLINTS.clear();
+    }
+
     public static void onResourceManagerReload() {
         vboUnavailable = false;
+        resetScope();
         CACHE.closeAll();
     }
 
     public static void onConfigDisabled() {
-        if (CACHE.size() == 0) {
+        if (CACHE.size() == 0 && !scopeActive && !scopeBaseRenderStateActive) {
             return;
         }
         if (RenderSystem.isOnRenderThread()) {
+            resetScope();
             CACHE.closeAll();
         } else {
-            RenderSystem.recordRenderCall(CACHE::closeAll);
+            RenderSystem.recordRenderCall(() -> {
+                resetScope();
+                CACHE.closeAll();
+            });
         }
     }
 
@@ -143,56 +158,27 @@ public final class StaticArmorVboRenderer {
                 && StaticVboIrisCompat.isExtendedFormatActive();
         RenderType baseType = RenderType.armorCutoutNoCull(armorTexture);
 
-        boolean alreadyWrapped = StaticVboIrisCompat.isIrisWrappedRenderType(baseType);
-        if (alreadyWrapped && StaticVboIrisCompat.isGbufferPhaseActive()) {
-            return false;
-        }
-        boolean entityShard = !alreadyWrapped && irisEntityWrapped && StaticVboIrisCompat.setupEntityRenderState();
-        try {
-            baseType.setupRenderState();
-        } catch (RuntimeException | LinkageError failure) {
-            if (entityShard) {
-                StaticVboIrisCompat.clearEntityRenderState();
-            }
-            return false;
-        }
-        ShaderInstance shader = RenderSystem.getShader();
-        if (shader == null || !StaticVboIrisCompat.canBuildVboForFormat(shader.getVertexFormat())) {
-            baseType.clearRenderState();
-            if (entityShard) {
-                StaticVboIrisCompat.clearEntityRenderState();
-            }
-            return false;
-        }
-        VertexFormat format = shader.getVertexFormat();
-        boolean extended = StaticVboIrisCompat.isExtendedShader(shader, format);
-
         scopeActive = true;
+        scopeBaseRenderStateActive = false;
+        scopeIrisEntityWrapped = irisEntityWrapped;
         scopeBuffer = buffer;
         scopeBaseRenderType = baseType;
         scopeGlint = glint;
-        scopeShader = shader;
-        scopeFormat = format;
-        scopeExtendedShader = extended;
+        scopeShader = null;
+        scopeFormat = null;
+        scopeExtendedShader = false;
         scopeVanillaApplied = false;
-        scopeEntityShardActive = entityShard;
-        scopeBaseModelView = RenderSystem.getModelViewMatrix().copy();
+        scopeEntityShardActive = false;
+        scopeBaseModelView = null;
         scopeOrigLight0 = null;
         scopeOrigLight1 = null;
         lazyFallbackReal = null;
         PENDING_GLINTS.clear();
 
-        if (!extended) {
-            RenderSystem.setupShaderLights(shader);
-            if (shader.LIGHT0_DIRECTION != null && shader.LIGHT1_DIRECTION != null) {
-                scopeOrigLight0 = readVec3(shader.LIGHT0_DIRECTION.getFloatBuffer());
-                scopeOrigLight1 = readVec3(shader.LIGHT1_DIRECTION.getFloatBuffer());
-            }
-            prepareAndApplyVanillaShaderOnce(shader);
-            scopeVanillaApplied = true;
-        }
-
         try {
+            if (!enterBaseRenderState(baseType, irisEntityWrapped, true)) {
+                return false;
+            }
             model.renderToBuffer(poseStack, LAZY_FALLBACK_MARKER, packedLight, OverlayTexture.NO_OVERLAY, red, green, blue, 1.0F);
         } finally {
             teardownBasePass(true);
@@ -202,6 +188,54 @@ public final class StaticArmorVboRenderer {
             renderPendingGlints(irisEntityWrapped);
         }
         PENDING_GLINTS.clear();
+        return true;
+    }
+
+    private static boolean enterBaseRenderState(RenderType baseType, boolean irisEntityWrapped, boolean initial) {
+        boolean alreadyWrapped = StaticVboIrisCompat.isIrisWrappedRenderType(baseType);
+        if (alreadyWrapped && StaticVboIrisCompat.isGbufferPhaseActive()) {
+            return false;
+        }
+        boolean entityShard = !alreadyWrapped && irisEntityWrapped && StaticVboIrisCompat.setupEntityRenderState();
+        scopeEntityShardActive = entityShard;
+        try {
+            baseType.setupRenderState();
+        } catch (RuntimeException | LinkageError failure) {
+            if (entityShard) {
+                StaticVboIrisCompat.clearEntityRenderState();
+                scopeEntityShardActive = false;
+            }
+            return false;
+        }
+        scopeBaseRenderStateActive = true;
+        ShaderInstance shader = RenderSystem.getShader();
+        if (shader == null || !StaticVboIrisCompat.canBuildVboForFormat(shader.getVertexFormat())) {
+            clearBaseRenderState();
+            return false;
+        }
+        VertexFormat format = shader.getVertexFormat();
+        if (!initial && format != scopeFormat) {
+            clearBaseRenderState();
+            return false;
+        }
+        boolean extended = StaticVboIrisCompat.isExtendedShader(shader, format);
+        scopeShader = shader;
+        scopeFormat = format;
+        scopeExtendedShader = extended;
+        if (initial) {
+            scopeBaseModelView = RenderSystem.getModelViewMatrix().copy();
+        }
+        scopeOrigLight0 = null;
+        scopeOrigLight1 = null;
+        if (!extended) {
+            RenderSystem.setupShaderLights(shader);
+            if (shader.LIGHT0_DIRECTION != null && shader.LIGHT1_DIRECTION != null) {
+                scopeOrigLight0 = readVec3(shader.LIGHT0_DIRECTION.getFloatBuffer());
+                scopeOrigLight1 = readVec3(shader.LIGHT1_DIRECTION.getFloatBuffer());
+            }
+            prepareAndApplyVanillaShaderOnce(shader);
+            scopeVanillaApplied = true;
+        }
         return true;
     }
 
@@ -258,46 +292,52 @@ public final class StaticArmorVboRenderer {
             return false;
         }
 
+        // A fallback getBuffer() call clears base render state because vanilla BufferSource.getBuffer()
+        // may flush another render type and mutate bound textures/culling. Re-run full setup before drawing.
+        if (!scopeBaseRenderStateActive || (!scopeExtendedShader && !scopeVanillaApplied)) {
+            if (scopeBaseRenderType == null || !enterBaseRenderState(scopeBaseRenderType, scopeIrisEntityWrapped, false)) {
+                return false;
+            }
+        }
+
         poseStack.pushPose();
-        part.translateAndRotate(poseStack);
+        try {
+            part.translateAndRotate(poseStack);
 
-        Matrix4f modelView = scopeBaseModelView.copy();
-        modelView.multiply(poseStack.last().pose());
+            Matrix4f modelView = scopeBaseModelView.copy();
+            modelView.multiply(poseStack.last().pose());
 
-        if (!scopeExtendedShader) {
-            if (!scopeVanillaApplied) {
-                prepareAndApplyVanillaShaderOnce(scopeShader);
-                scopeVanillaApplied = true;
+            if (!scopeExtendedShader) {
+                if (scopeShader.MODEL_VIEW_MATRIX != null) {
+                    scopeShader.MODEL_VIEW_MATRIX.set(modelView);
+                    scopeShader.MODEL_VIEW_MATRIX.upload();
+                }
+                if (scopeOrigLight0 != null && scopeOrigLight1 != null
+                        && scopeShader.LIGHT0_DIRECTION != null && scopeShader.LIGHT1_DIRECTION != null) {
+                    Matrix3f invNormal = poseStack.last().normal().copy();
+                    invNormal.transpose();
+                    Vector3f l0 = scopeOrigLight0.copy();
+                    l0.transform(invNormal);
+                    l0.normalize();
+                    Vector3f l1 = scopeOrigLight1.copy();
+                    l1.transform(invNormal);
+                    l1.normalize();
+                    scopeShader.LIGHT0_DIRECTION.set(l0);
+                    scopeShader.LIGHT0_DIRECTION.upload();
+                    scopeShader.LIGHT1_DIRECTION.set(l1);
+                    scopeShader.LIGHT1_DIRECTION.upload();
+                }
+                vbo.drawChunkLayer();
+            } else {
+                vbo.drawWithShader(modelView, RenderSystem.getProjectionMatrix(), scopeShader);
             }
-            if (scopeShader.MODEL_VIEW_MATRIX != null) {
-                scopeShader.MODEL_VIEW_MATRIX.set(modelView);
-                scopeShader.MODEL_VIEW_MATRIX.upload();
+
+            if (scopeGlint) {
+                PENDING_GLINTS.add(new PendingGlint(part, check.childPoseHash(), check.visibleCubes(), modelView));
             }
-            if (scopeOrigLight0 != null && scopeOrigLight1 != null
-                    && scopeShader.LIGHT0_DIRECTION != null && scopeShader.LIGHT1_DIRECTION != null) {
-                Matrix3f invNormal = poseStack.last().normal().copy();
-                invNormal.transpose();
-                Vector3f l0 = scopeOrigLight0.copy();
-                l0.transform(invNormal);
-                l0.normalize();
-                Vector3f l1 = scopeOrigLight1.copy();
-                l1.transform(invNormal);
-                l1.normalize();
-                scopeShader.LIGHT0_DIRECTION.set(l0);
-                scopeShader.LIGHT0_DIRECTION.upload();
-                scopeShader.LIGHT1_DIRECTION.set(l1);
-                scopeShader.LIGHT1_DIRECTION.upload();
-            }
-            vbo.drawChunkLayer();
-        } else {
-            vbo.drawWithShader(modelView, RenderSystem.getProjectionMatrix(), scopeShader);
+        } finally {
+            poseStack.popPose();
         }
-
-        if (scopeGlint) {
-            PENDING_GLINTS.add(new PendingGlint(part, check.childPoseHash(), check.visibleCubes(), modelView));
-        }
-
-        poseStack.popPose();
         return true;
     }
 
@@ -404,8 +444,8 @@ public final class StaticArmorVboRenderer {
         shader.apply();
     }
 
-    private static void teardownBasePass(boolean boundRenderState) {
-        if (boundRenderState && scopeVanillaApplied && scopeShader != null) {
+    private static void clearBaseRenderState() {
+        if (scopeVanillaApplied && scopeShader != null) {
             if (scopeOrigLight0 != null && scopeOrigLight1 != null) {
                 if (scopeShader.LIGHT0_DIRECTION != null) {
                     scopeShader.LIGHT0_DIRECTION.set(scopeOrigLight0);
@@ -422,18 +462,31 @@ public final class StaticArmorVboRenderer {
             VertexBuffer.unbindVertexArray();
             scopeVanillaApplied = false;
         }
-        if (boundRenderState && scopeBaseRenderType != null) {
+        if (scopeBaseRenderStateActive && scopeBaseRenderType != null) {
             scopeBaseRenderType.clearRenderState();
+            scopeBaseRenderStateActive = false;
         }
-        if (boundRenderState && scopeEntityShardActive) {
+        if (scopeEntityShardActive) {
             StaticVboIrisCompat.clearEntityRenderState();
+            scopeEntityShardActive = false;
         }
-        scopeEntityShardActive = false;
+    }
+
+    private static void teardownBasePass(boolean boundRenderState) {
+        if (boundRenderState) {
+            clearBaseRenderState();
+        } else {
+            scopeVanillaApplied = false;
+            scopeBaseRenderStateActive = false;
+            scopeEntityShardActive = false;
+        }
         scopeActive = false;
+        scopeIrisEntityWrapped = false;
         scopeBuffer = null;
         scopeBaseRenderType = null;
         scopeShader = null;
         scopeFormat = null;
+        scopeExtendedShader = false;
         scopeBaseModelView = null;
         scopeOrigLight0 = null;
         scopeOrigLight1 = null;
@@ -442,23 +495,7 @@ public final class StaticArmorVboRenderer {
 
     private static VertexConsumer ensureFallbackConsumer() {
         if (lazyFallbackReal == null && scopeBuffer != null && scopeBaseRenderType != null) {
-            if (scopeVanillaApplied && scopeShader != null) {
-                if (scopeOrigLight0 != null && scopeOrigLight1 != null) {
-                    if (scopeShader.LIGHT0_DIRECTION != null) {
-                        scopeShader.LIGHT0_DIRECTION.set(scopeOrigLight0);
-                    }
-                    if (scopeShader.LIGHT1_DIRECTION != null) {
-                        scopeShader.LIGHT1_DIRECTION.set(scopeOrigLight1);
-                    }
-                }
-                scopeShader.clear();
-                if (scopeFormat != null) {
-                    scopeFormat.clearBufferState();
-                }
-                VertexBuffer.unbind();
-                VertexBuffer.unbindVertexArray();
-                scopeVanillaApplied = false;
-            }
+            clearBaseRenderState();
             lazyFallbackReal = ItemRenderer.getArmorFoilBuffer(scopeBuffer, scopeBaseRenderType, false, scopeGlint);
         }
         return lazyFallbackReal;

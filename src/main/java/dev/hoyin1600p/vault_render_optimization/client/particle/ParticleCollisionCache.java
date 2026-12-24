@@ -60,11 +60,58 @@ public final class ParticleCollisionCache {
         Cell get(int x, int y, int z);
     }
 
+    static final long MAX_QUERY_CELL_VOLUME = 2_048L;
+    static final int MAX_CACHED_CELLS_PER_TICK = 16_384;
+
     private ParticleCollisionCache() {
+    }
+
+    /**
+     * Computes the inclusive cell volume of a swept box using overflow-safe {@code long} math,
+     * returning {@code -1L} when coordinate bounds cannot be safely iterated with {@code int}.
+     */
+    static long checkedSweptCellVolume(AABB swept) {
+        if (!Double.isFinite(swept.minX) || !Double.isFinite(swept.minY) || !Double.isFinite(swept.minZ)
+                || !Double.isFinite(swept.maxX) || !Double.isFinite(swept.maxY) || !Double.isFinite(swept.maxZ)) {
+            return -1L;
+        }
+        long minX = (long) Mth.floor(swept.minX - 1.0E-7D) - 1L;
+        long maxX = (long) Mth.floor(swept.maxX + 1.0E-7D) + 1L;
+        long minY = (long) Mth.floor(swept.minY - 1.0E-7D) - 1L;
+        long maxY = (long) Mth.floor(swept.maxY + 1.0E-7D) + 1L;
+        long minZ = (long) Mth.floor(swept.minZ - 1.0E-7D) - 1L;
+        long maxZ = (long) Mth.floor(swept.maxZ + 1.0E-7D) + 1L;
+        if (minX < Integer.MIN_VALUE || maxX >= Integer.MAX_VALUE
+                || minY < Integer.MIN_VALUE || maxY >= Integer.MAX_VALUE
+                || minZ < Integer.MIN_VALUE || maxZ >= Integer.MAX_VALUE) {
+            return -1L;
+        }
+        long spanX = maxX - minX + 1L;
+        long spanY = maxY - minY + 1L;
+        long spanZ = maxZ - minZ + 1L;
+        if (spanX <= 0L || spanY <= 0L || spanZ <= 0L) {
+            return -1L;
+        }
+        if (spanX > MAX_QUERY_CELL_VOLUME || spanY > MAX_QUERY_CELL_VOLUME || spanZ > MAX_QUERY_CELL_VOLUME) {
+            return Long.MAX_VALUE;
+        }
+        long xy = spanX * spanY;
+        if (xy > MAX_QUERY_CELL_VOLUME) {
+            return Long.MAX_VALUE;
+        }
+        return xy > Long.MAX_VALUE / spanZ ? Long.MAX_VALUE : xy * spanZ;
+    }
+
+    static boolean shouldUseCacheForQuery(long cellVolume, int cachedEntries) {
+        return cellVolume > 0L && cellVolume <= MAX_QUERY_CELL_VOLUME && cachedEntries < MAX_CACHED_CELLS_PER_TICK;
     }
 
     /** Appends the shapes {@code BlockCollisions(getter, null, swept)} would yield, in the same order. */
     public static void collect(AABB swept, Cells cells, List<VoxelShape> out) {
+        long volume = checkedSweptCellVolume(swept);
+        if (volume <= 0L) {
+            return;
+        }
         int minX = Mth.floor(swept.minX - 1.0E-7D) - 1, maxX = Mth.floor(swept.maxX + 1.0E-7D) + 1;
         int minY = Mth.floor(swept.minY - 1.0E-7D) - 1, maxY = Mth.floor(swept.maxY + 1.0E-7D) + 1;
         int minZ = Mth.floor(swept.minZ - 1.0E-7D) - 1, maxZ = Mth.floor(swept.maxZ + 1.0E-7D) + 1;
@@ -133,6 +180,13 @@ public final class ParticleCollisionCache {
     /** Shapes vanilla would collide with, from the cache. The returned list is reused; copy to retain. */
     public static List<VoxelShape> shapes(AABB swept) {
         SCRATCH.clear();
+        long volume = checkedSweptCellVolume(swept);
+        if (!shouldUseCacheForQuery(volume, CELLS.size())) {
+            for (VoxelShape shape : level.getBlockCollisions(null, swept)) {
+                SCRATCH.add(shape);
+            }
+            return SCRATCH;
+        }
         collect(swept, RUNTIME_CELLS, SCRATCH);
         return SCRATCH;
     }
@@ -148,7 +202,9 @@ public final class ParticleCollisionCache {
                 BlockPos pos = new BlockPos(x, y, z);
                 cached = new RuntimeCell(x, y, z, pos, chunk.getBlockState(pos), level);
             }
-            CELLS.put(key, cached);
+            if (CELLS.size() < MAX_CACHED_CELLS_PER_TICK) {
+                CELLS.put(key, cached);
+            }
         }
         return cached == NO_CHUNK ? null : (Cell) cached;
     }

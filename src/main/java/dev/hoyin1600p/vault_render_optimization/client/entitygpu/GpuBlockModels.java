@@ -13,18 +13,22 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.FloatBuffer;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.concurrent.atomic.AtomicLong;
+import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.block.ModelBlockRenderer;
 import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.client.resources.model.BakedModel;
+import net.minecraft.client.resources.model.SimpleBakedModel;
 import net.minecraft.core.Direction;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraftforge.client.MinecraftForgeClient;
 import net.minecraftforge.client.model.data.EmptyModelData;
 import net.minecraftforge.client.model.data.IModelData;
 
@@ -47,6 +51,7 @@ public final class GpuBlockModels {
         final int generation;
         final BlockState state;
         final boolean emptyModelData;
+        final RenderType renderType;
         final List<?>[] lists = new List<?>[7];
         final BakedQuad[] quads;
         final ItemMesh mesh;
@@ -54,12 +59,16 @@ public final class GpuBlockModels {
         // Distinct sprites of the model, marked as drawn for Embeddium's animation tracking.
         final TextureAtlasSprite[] sprites;
 
-        Entry(int generation, BlockState state, boolean emptyModelData, List<?>[] lists, BakedQuad[] quads,
-              ItemMesh mesh, int first) {
+        Entry(int generation, BlockState state, boolean emptyModelData, RenderType renderType, List<?>[] lists,
+              BakedQuad[] quads, ItemMesh mesh, int first) {
             this.generation = generation;
             this.state = state;
             this.emptyModelData = emptyModelData;
-            System.arraycopy(lists, 0, this.lists, 0, 7);
+            this.renderType = renderType;
+            for (int s = 0; s < 7; s++) {
+                List<?> src = lists[s];
+                this.lists[s] = src == null ? null : Arrays.asList(src.toArray());
+            }
             this.quads = quads;
             this.mesh = mesh;
             this.first = first;
@@ -115,9 +124,9 @@ public final class GpuBlockModels {
         if (builder.vro$format() != DefaultVertexFormat.NEW_ENTITY && !GpuEntityModels.itemsIrisActive()) return false;
         Entry entry = CACHE.get(model);
         int generation = GpuEntityModels.generation();
-        boolean fastHit = entry != null && entry.generation == generation
-                && entry.state == state && entry.emptyModelData && data == EmptyModelData.INSTANCE
-                && entry.gpu() && !GpuEntityModels.verifying();
+        RenderType activeRenderType = MinecraftForgeClient.getRenderType();
+        boolean fastHit = canFastHit(entry, generation, state, data, activeRenderType, model,
+                GpuEntityModels.verifying());
         if (!fastHit) {
             collecting = true;
             try {
@@ -125,7 +134,7 @@ public final class GpuBlockModels {
                     RANDOM.setSeed(42L);
                     LISTS[s] = model.getQuads(state, s < 6 ? SIDES[s] : null, RANDOM, data);
                 }
-                entry = entry(model, state, data, active);
+                entry = entry(model, state, data, activeRenderType, active);
             } finally {
                 collecting = false;
             }
@@ -165,11 +174,24 @@ public final class GpuBlockModels {
         return true;
     }
 
+    static boolean isKnownStaticModel(BakedModel model) {
+        return model != null && model.getClass() == SimpleBakedModel.class;
+    }
+
+    private static boolean canFastHit(Entry entry, int generation, BlockState state, IModelData data,
+                                      RenderType activeRenderType, BakedModel model, boolean verifying) {
+        return entry != null && entry.generation == generation
+                && entry.state == state && entry.emptyModelData && data == EmptyModelData.INSTANCE
+                && entry.renderType == activeRenderType && isKnownStaticModel(model)
+                && entry.gpu() && !verifying;
+    }
+
     /** The cached mesh for the quad lists in {@link #LISTS}, captured (and checked for randomness) on first use. */
-    private static Entry entry(BakedModel model, BlockState state, IModelData data, ItemWriter active) {
+    private static Entry entry(BakedModel model, BlockState state, IModelData data, RenderType activeRenderType,
+                               ItemWriter active) {
         Entry entry = CACHE.get(model);
         int generation = GpuEntityModels.generation();
-        if (entry != null && entry.generation == generation) {
+        if (entry != null && entry.generation == generation && entry.renderType == activeRenderType) {
             // Every use: one model can return different lists for different states or model data in one frame.
             boolean same = true;
             for (int s = 0; s < 7 && same; s++) same = sameQuads(entry.lists[s], LISTS[s]);
@@ -196,8 +218,8 @@ public final class GpuBlockModels {
             }
             first = GpuEntityModels.uploadItemMesh(mesh);
         }
-        entry = new Entry(generation, state, data == EmptyModelData.INSTANCE, LISTS, all.toArray(new BakedQuad[0]),
-                mesh, first);
+        entry = new Entry(generation, state, data == EmptyModelData.INSTANCE, activeRenderType, LISTS,
+                all.toArray(new BakedQuad[0]), mesh, first);
         if (CACHE.size() >= CACHE_LIMIT) CACHE.clear();
         CACHE.put(model, entry);
         return entry;

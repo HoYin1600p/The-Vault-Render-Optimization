@@ -19,8 +19,11 @@ import dev.hoyin1600p.vault_render_optimization.config.spec.UpdateSpec;
 import dev.hoyin1600p.vault_render_optimization.config.spec.VaultHuntersSpec;
 import dev.hoyin1600p.vault_render_optimization.VaultRenderOptimization;
 import dev.hoyin1600p.vault_render_optimization.backport.RenderBackportFeature;
-import dev.hoyin1600p.vault_render_optimization.client.chunk.terrain.RegionDrawBatchCache;
+import dev.hoyin1600p.vault_render_optimization.client.benchmark.BenchmarkFrameHook;
+import dev.hoyin1600p.vault_render_optimization.client.chunk.terrain.RegionDrawBatchCacheRegistry;
 import dev.hoyin1600p.vault_render_optimization.client.chunk.terrain.ShadowChunkGraphCache;
+import dev.hoyin1600p.vault_render_optimization.client.create.CreateBoundsInvalidator;
+import dev.hoyin1600p.vault_render_optimization.client.render.TerrainGraphInvalidator;
 import dev.hoyin1600p.vault_render_optimization.client.staticvbo.StaticArmorVboRenderer;
 import dev.hoyin1600p.vault_render_optimization.client.staticvbo.StaticVboRegistry;
 import dev.hoyin1600p.vault_render_optimization.renderertransfer.RendererTransferFeature;
@@ -353,6 +356,8 @@ public final class ClientOptimizationConfig {
         compareMode = enabled;
         VaultGearRenderCache.clear();
         VaultToolRenderCache.clear();
+        TerrainGraphInvalidator.markDirty();
+        CreateBoundsInvalidator.bumpGeneration();
         reloadCreateRenderers();
         VaultRenderOptimization.LOGGER.info(
                 "Compare Mode {} and saved",
@@ -367,7 +372,6 @@ public final class ClientOptimizationConfig {
         }
         try {
             Class<?> backend = Class.forName("com.jozufozu.flywheel.backend.Backend");
-            backend.getMethod("refresh").invoke(null);
             backend.getMethod("reloadWorldRenderers").invoke(null);
         } catch (ReflectiveOperationException | LinkageError exception) {
             VaultRenderOptimization.LOGGER.warn(
@@ -381,24 +385,28 @@ public final class ClientOptimizationConfig {
         VERTICAL_SECTION_CULLING.set(enabled);
         VERTICAL_SECTION_CULLING.save();
         verticalSectionCulling = enabled;
+        TerrainGraphInvalidator.markDirty();
     }
 
     public static void setHorizontalSectionCulling(boolean enabled) {
         HORIZONTAL_SECTION_CULLING.set(enabled);
         HORIZONTAL_SECTION_CULLING.save();
         horizontalSectionCulling = enabled;
+        TerrainGraphInvalidator.markDirty();
     }
 
     public static void setVerticalSectionDistance(int distance) {
         VERTICAL_SECTION_DISTANCE.set(distance);
         VERTICAL_SECTION_DISTANCE.save();
         verticalSectionDistance = distance;
+        TerrainGraphInvalidator.markDirty();
     }
 
     public static void setHorizontalSectionDistance(int distance) {
         HORIZONTAL_SECTION_DISTANCE.set(distance);
         HORIZONTAL_SECTION_DISTANCE.save();
         horizontalSectionDistance = distance;
+        TerrainGraphInvalidator.markDirty();
     }
 
     public static void setParticleBillboardFastPath(boolean enabled) {
@@ -606,7 +614,11 @@ public final class ClientOptimizationConfig {
     }
 
     public static void onReloading(ModConfigEvent.Reloading event) {
+        if (event.getConfig().getSpec() != SPEC) {
+            return;
+        }
         bake(event.getConfig());
+        BenchmarkFrameHook.onConfigReload();
     }
 
     private static void bake(ModConfig config) {
@@ -618,6 +630,15 @@ public final class ClientOptimizationConfig {
 
     /** Re-reads every value from the spec into the live fields, exactly as a config reload does. */
     public static void applySavedValues() {
+        boolean previousCompareMode = compareMode;
+        boolean previousVerticalCulling = verticalSectionCulling;
+        int previousVerticalDistance = verticalSectionDistance;
+        boolean previousHorizontalCulling = horizontalSectionCulling;
+        int previousHorizontalDistance = horizontalSectionDistance;
+        boolean previousCreateSmartBounds = createSmartRenderBounds;
+        boolean previousSectionedMeshes = createSectionedContraptionMeshes;
+        int previousSectionedThreshold = createSectionedMeshThreshold;
+
         compareMode = COMPARE_MODE.get();
         deferChunkUpdates = DEFER_CHUNK_UPDATES.get();
         indexOnlySorting = INDEX_ONLY_SORTING.get();
@@ -630,7 +651,7 @@ public final class ClientOptimizationConfig {
         shadowChunkGraphCache = SHADOW_CHUNK_GRAPH_CACHE.get();
         shadowChunkGraphRefreshTicks = SHADOW_CHUNK_GRAPH_REFRESH_TICKS.get();
         if (!terrainDrawBatchCache || compareMode) {
-            RegionDrawBatchCache.clearAll();
+            RegionDrawBatchCacheRegistry.clearAll();
         }
         ShadowChunkGraphCache.invalidateAll();
         EnumMap<RenderBackportFeature, Boolean> backportValues =
@@ -714,6 +735,24 @@ public final class ClientOptimizationConfig {
         vaultHudBatching = VAULT_HUD_BATCHING.get();
         vaultHudDataCaches = VAULT_HUD_DATA_CACHES.get();
         vaultBlockEntityCaches = VAULT_BLOCK_ENTITY_CACHES.get();
+
+        if (compareMode != previousCompareMode
+                || verticalSectionCulling != previousVerticalCulling
+                || verticalSectionDistance != previousVerticalDistance
+                || horizontalSectionCulling != previousHorizontalCulling
+                || horizontalSectionDistance != previousHorizontalDistance) {
+            TerrainGraphInvalidator.markDirty();
+        }
+        if (compareMode != previousCompareMode || createSmartRenderBounds != previousCreateSmartBounds) {
+            CreateBoundsInvalidator.bumpGeneration();
+        }
+        if (createSectionedContraptionMeshes != previousSectionedMeshes
+                || createSectionedMeshThreshold != previousSectionedThreshold) {
+            net.minecraft.client.Minecraft minecraft = net.minecraft.client.Minecraft.getInstance();
+            if (minecraft != null) {
+                minecraft.execute(ClientOptimizationConfig::reloadCreateRenderers);
+            }
+        }
     }
 
     private static Map<RenderBackportFeature, Boolean> defaultRenderBackportOptions() {

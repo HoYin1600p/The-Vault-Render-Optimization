@@ -49,7 +49,11 @@ public final class BootstrapRenderBackportConfig {
     }
 
     private static Snapshot readLaunchSnapshot() {
-        Path configPath = FMLPaths.CONFIGDIR.get().resolve(CLIENT_CONFIG);
+        Path configDir = FMLPaths.CONFIGDIR.get();
+        if (configDir == null) {
+            return resolveValues(path -> null);
+        }
+        Path configPath = configDir.resolve(CLIENT_CONFIG);
         if (!Files.isRegularFile(configPath)) {
             return resolveValues(path -> null);
         }

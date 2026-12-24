@@ -143,6 +143,7 @@ public abstract class EmbeddiumRegionChunkRendererCacheMixin extends ShaderChunk
             batch.begin();
         }
 
+        entry.invalidate();
         final RegionDrawBatchCache.ValidBox box = entry.validBox;
         box.reset();
 

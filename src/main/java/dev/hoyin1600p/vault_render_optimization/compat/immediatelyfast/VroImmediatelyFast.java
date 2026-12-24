@@ -8,6 +8,7 @@ package dev.hoyin1600p.vault_render_optimization.compat.immediatelyfast;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import dev.hoyin1600p.vault_render_optimization.backport.BootstrapRenderBackportConfig;
 import dev.hoyin1600p.vault_render_optimization.compat.immediatelyfast.compat.IrisCompat;
 import java.io.Reader;
 import java.lang.reflect.Field;
@@ -64,12 +65,16 @@ public final class VroImmediatelyFast {
     }
 
     private static boolean decide(LoadingModList mods) {
-        if (!config.enabled) {
-            reason = "disabled in " + CONFIG_FILE;
-            return false;
-        }
         if (mods == null) {
             reason = "mod list unavailable";
+            return false;
+        }
+        if (BootstrapRenderBackportConfig.compareMode()) {
+            reason = "Compare Mode is enabled at startup";
+            return false;
+        }
+        if (!config.enabled) {
+            reason = "disabled in " + CONFIG_FILE;
             return false;
         }
         if (mods.getModFileById(STANDALONE_MOD_ID) != null) {
@@ -88,8 +93,16 @@ public final class VroImmediatelyFast {
     }
 
     public static void loadConfig() {
-        config = readConfigFile();
-        writeConfigFile(config);
+        Path configDir = FMLPaths.CONFIGDIR.get();
+        if (configDir == null) {
+            config = new VroImmediatelyFastConfig();
+            return;
+        }
+        ConfigLoadResult result = readConfigResult(configDir.resolve(CONFIG_FILE));
+        config = result.config();
+        if (result.writeBack()) {
+            writeConfigFile(config);
+        }
     }
 
     /**
@@ -97,16 +110,27 @@ public final class VroImmediatelyFast {
      * edits this copy; the running session keeps {@link #config}, which only a restart reloads.
      */
     public static VroImmediatelyFastConfig readConfigFile() {
-        Path file = FMLPaths.CONFIGDIR.get().resolve(CONFIG_FILE);
-        VroImmediatelyFastConfig loaded = null;
-        if (Files.exists(file)) {
-            try (Reader reader = Files.newBufferedReader(file)) {
-                loaded = new Gson().fromJson(reader, VroImmediatelyFastConfig.class);
-            } catch (Throwable failure) {
-                LOGGER.error("Failed to read {}; using defaults", CONFIG_FILE, failure);
-            }
+        return readConfigResult(FMLPaths.CONFIGDIR.get().resolve(CONFIG_FILE)).config();
+    }
+
+    static ConfigLoadResult readConfigResult(Path file) {
+        if (!Files.exists(file)) {
+            return new ConfigLoadResult(new VroImmediatelyFastConfig(), true);
         }
-        return loaded == null ? new VroImmediatelyFastConfig() : loaded;
+        try (Reader reader = Files.newBufferedReader(file)) {
+            VroImmediatelyFastConfig loaded = new Gson().fromJson(reader, VroImmediatelyFastConfig.class);
+            if (loaded == null) {
+                LOGGER.error("Config file {} is empty or invalid; using defaults without overwriting it", CONFIG_FILE);
+                return new ConfigLoadResult(new VroImmediatelyFastConfig(), false);
+            }
+            return new ConfigLoadResult(loaded, true);
+        } catch (Throwable failure) {
+            LOGGER.error("Failed to read {}; using defaults without overwriting it", CONFIG_FILE, failure);
+            return new ConfigLoadResult(new VroImmediatelyFastConfig(), false);
+        }
+    }
+
+    record ConfigLoadResult(VroImmediatelyFastConfig config, boolean writeBack) {
     }
 
     public static boolean writeConfigFile(VroImmediatelyFastConfig values) {

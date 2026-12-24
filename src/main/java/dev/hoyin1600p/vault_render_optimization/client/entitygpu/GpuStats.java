@@ -80,6 +80,7 @@ final class GpuStats {
         BATCHES_CPU_FILLED.set(0);
         PARTS_NOT_ELIGIBLE.set(0);
         LATE_FILLS.set(0);
+        HoleBatch.FILL_WRITES_SKIPPED.set(0);
         UNARMED_FILLS.set(0);
         SMALL_FILLS.set(0);
         SORTED_ITEM_BATCHES.set(0);
@@ -101,6 +102,9 @@ final class GpuStats {
         IRIS_DISPATCHES.set(0);
         GpuItems.resetStats();
         GpuBlockModels.resetStats();
+        LATE_FILL_REASONS.clear();
+        lastLateFill = "none";
+        effectiveness.restart();
         firstMismatch = null;
     }
 }

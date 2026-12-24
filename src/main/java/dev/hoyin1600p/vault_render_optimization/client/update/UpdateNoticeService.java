@@ -220,6 +220,13 @@ public final class UpdateNoticeService {
         refreshUpdateResult();
     }
 
+    private static synchronized void tryStartScheduledRetry() {
+        if (registration == null || !enabled || !resultResolved || !RETRY.tick()) {
+            return;
+        }
+        startUpdateRequest();
+    }
+
     private static void onClientTick(TickEvent.ClientTickEvent event) {
         if (event.phase != TickEvent.Phase.END) {
             return;
@@ -227,8 +234,8 @@ public final class UpdateNoticeService {
         if (stateStore != null) {
             stateStore.tick();
         }
-        if (enabled && resultResolved && RETRY.tick()) {
-            startUpdateRequest();
+        if (enabled && resultResolved) {
+            tryStartScheduledRetry();
             return;
         }
         if (!enabled || resultResolved) {
@@ -278,9 +285,11 @@ public final class UpdateNoticeService {
     }
 
     private static void onScreenDrawn(ScreenEvent.DrawScreenEvent.Post event) {
-        if (!enabled
-                || !(event.getScreen() instanceof TitleScreen)
-                || currentNotice == null) {
+        if (!(event.getScreen() instanceof TitleScreen)) {
+            return;
+        }
+        UpdateNotice notice = currentNotice();
+        if (notice == null) {
             return;
         }
 
@@ -299,13 +308,13 @@ public final class UpdateNoticeService {
         int y = event.getScreen().height
                 - (10 + brandingLines[0] * 10)
                 - ((slot + launchTimerRows) * 10);
-        int color = currentNotice.severity()
+        int color = notice.severity()
                 == UpdateNotice.Severity.CRITICAL
                 ? 0xFF5555
                 : 0xFFAA00;
-        String text = currentNotice.displayName() + " - Update Available";
-        if (!currentNotice.message().isBlank()) {
-            text += " - " + currentNotice.message();
+        String text = notice.displayName() + " - Update Available";
+        if (!notice.message().isBlank()) {
+            text += " - " + notice.message();
         }
 
         event.getPoseStack().pushPose();

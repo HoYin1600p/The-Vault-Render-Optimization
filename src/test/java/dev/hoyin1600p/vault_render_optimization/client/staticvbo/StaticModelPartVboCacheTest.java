@@ -3,13 +3,15 @@ package dev.hoyin1600p.vault_render_optimization.client.staticvbo;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.client.model.geom.ModelPart;
-import net.minecraft.core.Direction;
 import org.junit.jupiter.api.Test;
 
 class StaticModelPartVboCacheTest {
@@ -80,5 +82,47 @@ class StaticModelPartVboCacheTest {
         assertEquals(0xFFFFFFFF, StaticModelPartVboCache.packRgba(2.0F, 1.0F, 1.5F, 3.0F));
         assertEquals(0x00000000, StaticModelPartVboCache.packRgba(-1.0F, 0.0F, -0.5F, -2.0F));
         assertEquals(0xFF804020, StaticModelPartVboCache.packRgba(128.0F / 255.0F, 64.0F / 255.0F, 32.0F / 255.0F, 1.0F));
+    }
+
+    @Test
+    void reusesSingleBakeBuilderAcrossCalls() {
+        StaticModelPartVboCache cache = new StaticModelPartVboCache();
+        AtomicInteger allocations = new AtomicInteger();
+        BufferBuilder first = cache.acquireBakeBuilder(() -> {
+            allocations.incrementAndGet();
+            return new BufferBuilder(16);
+        });
+        BufferBuilder second = cache.acquireBakeBuilder(() -> {
+            allocations.incrementAndGet();
+            return new BufferBuilder(16);
+        });
+        assertSame(first, second);
+        assertEquals(1, allocations.get());
+    }
+
+    @Test
+    void cacheKeysIncludeOculusMaterialIds() {
+        ModelPart part = new ModelPart(List.of(unitCube()), Map.of());
+        int idHash = System.identityHashCode(part);
+
+        StaticModelPartVboCache.BaseKey baseA = new StaticModelPartVboCache.BaseKey(
+                idHash, part, 123L, DefaultVertexFormat.NEW_ENTITY, null, 0, 0, 0xFFFFFFFF, 1, 2);
+        StaticModelPartVboCache.BaseKey baseSame = new StaticModelPartVboCache.BaseKey(
+                idHash, part, 123L, DefaultVertexFormat.NEW_ENTITY, null, 0, 0, 0xFFFFFFFF, 1, 2);
+        StaticModelPartVboCache.BaseKey baseDiffIds = new StaticModelPartVboCache.BaseKey(
+                idHash, part, 123L, DefaultVertexFormat.NEW_ENTITY, null, 0, 0, 0xFFFFFFFF, 9, 2);
+        StaticModelPartVboCache.BaseKey baseDiffItem = new StaticModelPartVboCache.BaseKey(
+                idHash, part, 123L, DefaultVertexFormat.NEW_ENTITY, null, 0, 0, 0xFFFFFFFF, 1, 7);
+
+        assertEquals(baseA, baseSame);
+        assertEquals(baseA.hashCode(), baseSame.hashCode());
+        assertNotEquals(baseA, baseDiffIds);
+        assertNotEquals(baseA, baseDiffItem);
+
+        StaticModelPartVboCache.GlintKey glintA = new StaticModelPartVboCache.GlintKey(
+                idHash, part, 123L, DefaultVertexFormat.NEW_ENTITY, 3, 4);
+        StaticModelPartVboCache.GlintKey glintDiff = new StaticModelPartVboCache.GlintKey(
+                idHash, part, 123L, DefaultVertexFormat.NEW_ENTITY, 3, 5);
+        assertNotEquals(glintA, glintDiff);
     }
 }

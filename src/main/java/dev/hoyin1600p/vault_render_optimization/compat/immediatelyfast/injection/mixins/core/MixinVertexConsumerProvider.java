@@ -24,9 +24,7 @@ package dev.hoyin1600p.vault_render_optimization.compat.immediatelyfast.injectio
 
 import dev.hoyin1600p.vault_render_optimization.compat.immediatelyfast.VroImmediatelyFast;
 import dev.hoyin1600p.vault_render_optimization.compat.immediatelyfast.feature.core.BatchableImmediate;
-import dev.hoyin1600p.vault_render_optimization.compat.immediatelyfast.injection.interfaces.IBufferBuilder;
 import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.Tesselator;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import org.spongepowered.asm.mixin.Mixin;
@@ -47,9 +45,7 @@ public interface MixinVertexConsumerProvider {
             return new MultiBufferSource.BufferSource(fallbackBuffer, layerBuffers);
         }
 
-        if (!fallbackBuffer.equals(Tesselator.getInstance().getBuilder())) {
-            ((IBufferBuilder) fallbackBuffer).release();
-        }
+        // Preserve caller-owned fallback buffers; callers may reuse them across frames.
         return new BatchableImmediate(layerBuffers);
     }
 

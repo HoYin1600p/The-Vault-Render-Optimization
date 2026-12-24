@@ -2,6 +2,7 @@ package dev.hoyin1600p.vault_render_optimization.client.command;
 
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
+import dev.hoyin1600p.vault_render_optimization.backport.BootstrapRenderBackportConfig;
 import dev.hoyin1600p.vault_render_optimization.backport.RenderBackportOwnershipRegistry;
 import dev.hoyin1600p.vault_render_optimization.client.create.CreateDiagnostics;
 import dev.hoyin1600p.vault_render_optimization.config.model.UpdateNoticeFilter;
@@ -140,13 +141,16 @@ public final class VaultRenderOptimizationCommand {
 
     private static int set(CommandSourceStack source, boolean enabled) {
         ClientOptimizationConfig.setCompareMode(enabled);
+        boolean restartNeeded = enabled != BootstrapRenderBackportConfig.compareMode();
         source.sendSuccess(
                 new TextComponent(
                         "[VRO] Compare Mode "
                                 + (enabled ? "enabled" : "disabled")
-                                + " and saved. Performance optimizations are now "
+                                + " and saved. Runtime optimizations are now "
                                 + (enabled ? "OFF" : "ON")
-                                + "; safety and compatibility fixes remain active."
+                                + (restartNeeded
+                                        ? "; restart the game for backports and renderer transfers to match."
+                                        : "; safety and compatibility fixes remain active.")
                 ),
                 false
         );

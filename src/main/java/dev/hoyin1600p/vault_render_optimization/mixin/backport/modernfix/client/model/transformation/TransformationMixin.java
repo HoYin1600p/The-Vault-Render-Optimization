@@ -13,12 +13,10 @@ package dev.hoyin1600p.vault_render_optimization.mixin.backport.modernfix.client
 
 import com.mojang.math.Matrix4f;
 import com.mojang.math.Transformation;
-import java.util.Objects;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Overwrite;
 import org.spongepowered.asm.mixin.Shadow;
-import org.spongepowered.asm.mixin.Unique;
 
 @Mixin(Transformation.class)
 public abstract class TransformationMixin {
@@ -26,23 +24,13 @@ public abstract class TransformationMixin {
     @Final
     private Matrix4f matrix;
 
-    @Unique
-    private int vro$cachedHashCode;
-
-    @Unique
-    private boolean vro$hashCodeComputed;
-
     /**
      * @author embeddedt, HoYin1600p
-     * @reason Transform matrices are immutable after construction and are
-     * repeatedly used as model-cache keys during baking.
+     * @reason Avoids Objects.hash varargs array allocation while preserving exact hash updates
+     * if {@code Transformation#ensureDecomposed()} normalizes {@code matrix} in place.
      */
     @Overwrite(remap = false)
     public int hashCode() {
-        if (!this.vro$hashCodeComputed) {
-            this.vro$cachedHashCode = Objects.hashCode(this.matrix);
-            this.vro$hashCodeComputed = true;
-        }
-        return this.vro$cachedHashCode;
+        return this.matrix == null ? 31 : 31 + this.matrix.hashCode();
     }
 }

@@ -1,10 +1,6 @@
 package dev.hoyin1600p.vault_render_optimization.client.chunk.terrain;
 
-import com.mojang.blaze3d.systems.RenderSystem;
 import java.nio.IntBuffer;
-import java.util.Collections;
-import java.util.IdentityHashMap;
-import java.util.Set;
 import me.jellysquid.mods.sodium.client.gl.device.CommandList;
 import me.jellysquid.mods.sodium.client.gl.device.DrawCommandList;
 import me.jellysquid.mods.sodium.client.gl.tessellation.GlIndexType;
@@ -33,22 +29,28 @@ import org.lwjgl.system.Pointer;
  * mathematically bit-for-bit identical to rebuilding from scratch.</p>
  */
 public final class RegionDrawBatchCache {
-    private static final int INDEX_TYPE_COUNT = GlIndexType.VALUES.length;
-    private static final int SLOT_COUNT = BlockRenderPass.COUNT * 2;
+    /**
+     * Lazy holder so {@code RegionDrawBatchCache.<clinit>} never touches {@code me.jellysquid.*}
+     * classes when no Sodium-family renderer is installed.
+     */
+    private static final class Sizes {
+        static final int INDEX_TYPE_COUNT = GlIndexType.VALUES.length;
+        static final int SLOT_COUNT = BlockRenderPass.COUNT * 2;
 
-    /** Render-thread-only registry of live caches so config disable / world unload frees all native memory immediately. */
-    private static final Set<RegionDrawBatchCache> LIVE_CACHES =
-            Collections.newSetFromMap(new IdentityHashMap<>());
+        private Sizes() {
+        }
+    }
 
+    private final Runnable registryEntry = this::delete;
     private Entry[] slots;
     private boolean registered;
 
     public Entry getOrCreateSlot(int passOrdinal, boolean isShadowPass) {
         if (this.slots == null) {
-            this.slots = new Entry[SLOT_COUNT];
+            this.slots = new Entry[Sizes.SLOT_COUNT];
             if (!this.registered) {
                 this.registered = true;
-                LIVE_CACHES.add(this);
+                RegionDrawBatchCacheRegistry.register(this.registryEntry);
             }
         }
         int idx = (passOrdinal << 1) | (isShadowPass ? 1 : 0);
@@ -88,7 +90,7 @@ public final class RegionDrawBatchCache {
         }
         if (this.registered) {
             this.registered = false;
-            LIVE_CACHES.remove(this);
+            RegionDrawBatchCacheRegistry.unregister(this.registryEntry);
         }
     }
 
@@ -100,18 +102,7 @@ public final class RegionDrawBatchCache {
 
     /** Frees all cached native draw-batch buffers across all regions (render thread only). */
     public static void clearAll() {
-        if (LIVE_CACHES.isEmpty()) {
-            return;
-        }
-        if (!RenderSystem.isOnRenderThread()) {
-            RenderSystem.recordRenderCall(RegionDrawBatchCache::clearAll);
-            return;
-        }
-        RegionDrawBatchCache[] snapshot = LIVE_CACHES.toArray(new RegionDrawBatchCache[0]);
-        for (RegionDrawBatchCache cache : snapshot) {
-            cache.delete();
-        }
-        LIVE_CACHES.clear();
+        RegionDrawBatchCacheRegistry.clearAll();
     }
 
     /**
@@ -250,13 +241,13 @@ public final class RegionDrawBatchCache {
         public void capture(Object list, int listGen, int regionUploadGen,
                             boolean faceCulling, int vertexStride,
                             MultiDrawBatch[] sourceBatches, boolean nonEmpty) {
+            this.valid = false;
             this.listIdentity = list;
             this.listGeneration = listGen;
             this.regionUploadGeneration = regionUploadGen;
             this.useFaceCulling = faceCulling;
             this.stride = vertexStride;
             this.empty = !nonEmpty;
-            this.valid = true;
 
             if (!nonEmpty) {
                 if (this.indexBatches != null) {
@@ -266,13 +257,15 @@ public final class RegionDrawBatchCache {
                         }
                     }
                 }
+                this.valid = true;
                 return;
             }
 
+            int indexTypeCount = Sizes.INDEX_TYPE_COUNT;
             if (this.indexBatches == null) {
-                this.indexBatches = new CompactIndexBatch[INDEX_TYPE_COUNT];
+                this.indexBatches = new CompactIndexBatch[indexTypeCount];
             }
-            for (int i = 0; i < INDEX_TYPE_COUNT; i++) {
+            for (int i = 0; i < indexTypeCount; i++) {
                 MultiDrawBatch src = sourceBatches[i];
                 if (src.isEmpty()) {
                     CompactIndexBatch existing = this.indexBatches[i];
@@ -288,6 +281,7 @@ public final class RegionDrawBatchCache {
                 }
                 dst.copyFrom(src);
             }
+            this.valid = true;
         }
 
         public void execute(CommandList commandList, GlTessellation tessellation) {
@@ -339,20 +333,21 @@ public final class RegionDrawBatchCache {
             IntBuffer srcCnt = src.getCountBuffer();
             IntBuffer srcBase = src.getBaseVertexBuffer();
             int n = srcCnt.remaining();
-            this.count = n;
             if (n <= 0) {
+                this.count = 0;
                 return;
             }
             ensureCapacity(n);
+            this.bufPointer.position(0).limit(n);
+            this.bufCount.position(0).limit(n);
+            this.bufBaseVertex.position(0).limit(n);
             MemoryUtil.memCopy(MemoryUtil.memAddress(srcPtr), MemoryUtil.memAddress(this.bufPointer),
                     (long) n * Pointer.POINTER_SIZE);
             MemoryUtil.memCopy(MemoryUtil.memAddress(srcCnt), MemoryUtil.memAddress(this.bufCount),
                     (long) n * Integer.BYTES);
             MemoryUtil.memCopy(MemoryUtil.memAddress(srcBase), MemoryUtil.memAddress(this.bufBaseVertex),
                     (long) n * Integer.BYTES);
-            this.bufPointer.position(0).limit(n);
-            this.bufCount.position(0).limit(n);
-            this.bufBaseVertex.position(0).limit(n);
+            this.count = n;
         }
 
         private void ensureCapacity(int required) {
@@ -361,9 +356,30 @@ public final class RegionDrawBatchCache {
             }
             delete();
             int newCap = (required + 15) & ~15;
-            this.bufPointer = MemoryUtil.memAllocPointer(newCap);
-            this.bufCount = MemoryUtil.memAllocInt(newCap);
-            this.bufBaseVertex = MemoryUtil.memAllocInt(newCap);
+            PointerBuffer ptr = null;
+            IntBuffer cnt = null;
+            IntBuffer base = null;
+            try {
+                ptr = MemoryUtil.memAllocPointer(newCap);
+                cnt = MemoryUtil.memAllocInt(newCap);
+                base = MemoryUtil.memAllocInt(newCap);
+            } catch (Throwable t) {
+                if (base != null) {
+                    MemoryUtil.memFree(base);
+                }
+                if (cnt != null) {
+                    MemoryUtil.memFree(cnt);
+                }
+                if (ptr != null) {
+                    // Use CustomBuffer.free() instead of MemoryUtil.memFree(PointerBuffer)
+                    // for LWJGL 3.2.2 / 3.3.x binary compatibility.
+                    ptr.free();
+                }
+                throw t;
+            }
+            this.bufPointer = ptr;
+            this.bufCount = cnt;
+            this.bufBaseVertex = base;
             this.capacity = newCap;
         }
 

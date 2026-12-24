@@ -55,4 +55,67 @@ class BenchmarkDisplaySettingsTest {
             assertEquals(2, options.writes);
         }
     }
+
+    @Test
+    void suspendRestoresOptionsAndResumePreservesPlayerChangesMadeWhilePaused() {
+        class Options implements BenchmarkDisplaySettings.Options {
+            boolean vsync = true;
+            int optionLimit = 144;
+            int windowLimit = 144;
+            public boolean vsync() { return vsync; }
+            public int optionLimit() { return optionLimit; }
+            public int windowLimit() { return windowLimit; }
+            public void apply(boolean value, int option, int window) {
+                vsync = value;
+                optionLimit = option;
+                windowLimit = window;
+            }
+        }
+        Options options = new Options();
+        BenchmarkDisplaySettings session = new BenchmarkDisplaySettings(options);
+        assertFalse(options.vsync);
+        assertEquals(260, options.optionLimit);
+
+        // Pausing restores options so OptionsScreen never saves benchmark overrides to options.txt.
+        session.suspend();
+        assertTrue(options.vsync);
+        assertEquals(144, options.optionLimit);
+
+        // Player changes FPS limit while paused.
+        options.vsync = false;
+        options.optionLimit = 90;
+        options.windowLimit = 90;
+
+        session.resume();
+        assertFalse(options.vsync);
+        assertEquals(260, options.optionLimit);
+
+        session.close();
+        assertFalse(options.vsync);
+        assertEquals(90, options.optionLimit);
+        assertEquals(90, options.windowLimit);
+    }
+
+    @Test
+    void closeWhileSuspendedDoesNotOverwritePlayerEdits() {
+        class Options implements BenchmarkDisplaySettings.Options {
+            boolean vsync = true;
+            int optionLimit = 120;
+            int windowLimit = 120;
+            public boolean vsync() { return vsync; }
+            public int optionLimit() { return optionLimit; }
+            public int windowLimit() { return windowLimit; }
+            public void apply(boolean value, int option, int window) {
+                vsync = value;
+                optionLimit = option;
+                windowLimit = window;
+            }
+        }
+        Options options = new Options();
+        BenchmarkDisplaySettings session = new BenchmarkDisplaySettings(options);
+        session.suspend();
+        options.optionLimit = 60;
+        session.close();
+        assertEquals(60, options.optionLimit);
+    }
 }

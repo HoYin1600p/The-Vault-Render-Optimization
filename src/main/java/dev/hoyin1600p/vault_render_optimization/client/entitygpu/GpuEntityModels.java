@@ -53,6 +53,7 @@ public final class GpuEntityModels {
     static boolean watchXaeroTracing;
     static int generation = 1;
     private static boolean resetRequested;
+    private static boolean pendingBackendClose;
     static boolean arenaFullLogged;
 
     // Upload hand-off between BufferUploader.end, BufferBuilder.popNextBuffer and BufferUploader._end.
@@ -182,7 +183,7 @@ public final class GpuEntityModels {
             restoreProgram();
             itemsActive = result == null;
             String iris = !itemsActive || irisFormat == null ? "not needed"
-                    : !backend.itemsIrisAvailable() ? "program: " + backend.itemFailure()
+                    : !backend.itemsIrisAvailable() ? "program: " + backend.itemIrisFailure()
                     : GpuEntitySelfTest.run(backend, 0x4954_4952L, 512, true, true);
             restoreProgram();
             itemsIrisActive = iris == null;
@@ -235,25 +236,87 @@ public final class GpuEntityModels {
         // getSegments always returns within a frame; a depth left over (a lost RETURN hook or an exception
         // thrown out of getSegments) would otherwise park unrelated pops forever.
         segmentPopDepth = 0;
-        if (!ClientOptimizationConfig.gpuEntityModels || ClientOptimizationConfig.compareModeEnabled()) return;
-        if (state == State.UNINITIALIZED) initialize();
-        if (state != State.ACTIVE) return;
+        resetStaticVboScopes();
         if (resetRequested) {
-            resetRequested = false;
-            backend.resetArena();
-            GpuItems.reset();
-            GpuBlockModels.reset();
-            UPLOADED.clear();
-            UPLOADED_ITEMS.clear();
-            generation++;
-            arenaFullLogged = false;
+            processReset();
         }
-        if (OculusShaderPackProbe.shaderPackActive() && !shaderMode(true)) {
+        if (pendingBackendClose) {
+            pendingBackendClose = false;
+            closeBackendAfterFailure();
+        }
+        if (!ClientOptimizationConfig.gpuEntityModels || ClientOptimizationConfig.compareModeEnabled()) return;
+        boolean shaderPackActive = OculusShaderPackProbe.shaderPackActive();
+        if (state == State.UNINITIALIZED) {
+            // Check shader-pack eligibility before initialize() runs self-tests so disabled shader-pack
+            // modes never touch GL state or Oculus SSBO slots.
+            if (shaderPackActive && !ClientOptimizationConfig.gpuEntityModelsWithShaders && !shaderMode(false)) {
+                return;
+            }
+            initialize();
+        }
+        if (state != State.ACTIVE) return;
+        if (shaderPackActive && !shaderMode(true)) {
             // Particles keep the PARTICLE format under shader packs, so they need no extended program.
             particlesOnlyFrame = shaderMode(false) && effectiveness.allowFrame();
             return;
         }
         frameActive = effectiveness.allowFrame();
+    }
+
+    private static void processReset() {
+        resetRequested = false;
+        if (backend != null) {
+            backend.resetArena();
+        }
+        GpuItems.reset();
+        GpuBlockModels.reset();
+        UPLOADED.clear();
+        UPLOADED_ITEMS.clear();
+        generation++;
+        arenaFullLogged = false;
+    }
+
+    private static void closeBackendAfterFailure() {
+        itemsActive = false;
+        itemsIrisActive = false;
+        particlesActive = false;
+        if (backend != null) {
+            try {
+                backend.close();
+            } catch (Throwable ignored) {
+            }
+            backend = null;
+        }
+        GpuItems.reset();
+        GpuBlockModels.reset();
+        UPLOADED.clear();
+        UPLOADED_ITEMS.clear();
+        generation++;
+    }
+
+    private static void resetStaticVboScopes() {
+        if (!RenderSystem.isOnRenderThread()) return;
+        dev.hoyin1600p.vault_render_optimization.client.staticvbo.StaticArmorVboRenderer.resetScope();
+        if (GECKO_LOADED) {
+            GeckoStaticScopeBridge.resetScope();
+        }
+    }
+
+    private static final boolean GECKO_LOADED = detectGeckoLib();
+
+    private static boolean detectGeckoLib() {
+        try {
+            net.minecraftforge.fml.ModList modList = net.minecraftforge.fml.ModList.get();
+            return modList != null && modList.isLoaded("geckolib3");
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static final class GeckoStaticScopeBridge {
+        static void resetScope() {
+            dev.hoyin1600p.vault_render_optimization.client.staticvbo.geckolib.StaticGeckoLibVboRenderer.resetScope();
+        }
     }
 
     /**
@@ -301,7 +364,7 @@ public final class GpuEntityModels {
             return true;
         }
 
-        private void restart() {
+        void restart() {
             frames = 0;
             dispatchesAtStart = DISPATCHES.get();
             unarmedAtStart = UNARMED_FILLS.get();
@@ -387,8 +450,10 @@ public final class GpuEntityModels {
 
     static void fail(String why, Throwable failure) {
         frameActive = false;
+        particlesOnlyFrame = false;
         if (state == State.FAILED) return;
         state = State.FAILED;
+        pendingBackendClose = true;
         reason = why + ": " + failure;
         VaultRenderOptimization.LOGGER.error("GPU entity models: FAILED, using the CPU path for the rest of the session - {}",
                 reason, failure);

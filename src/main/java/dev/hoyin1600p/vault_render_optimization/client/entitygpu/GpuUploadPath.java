@@ -24,7 +24,12 @@ final class GpuUploadPath {
 
     /** {@code BufferUploader.end} HEAD: the next pop on this thread feeds the immediate upload. */
     public static void armUpload() {
-        uploadArmed = RenderSystem.isOnRenderThread();
+        armUpload(RenderSystem.isOnRenderThread());
+    }
+
+    static void armUpload(boolean onRenderThread) {
+        if (!onRenderThread) return;
+        uploadArmed = true;
     }
 
     /**

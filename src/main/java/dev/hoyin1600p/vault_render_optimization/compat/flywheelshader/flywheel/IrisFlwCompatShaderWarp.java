@@ -1,14 +1,15 @@
 package dev.hoyin1600p.vault_render_optimization.compat.flywheelshader.flywheel;
 
-import com.mojang.blaze3d.shaders.Uniform;
+import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.math.Matrix4f;
-import net.coderbot.iris.uniforms.CapturedRenderingState;
-import net.minecraft.client.renderer.ShaderInstance;
-import org.lwjgl.opengl.GL20;
 import dev.hoyin1600p.vault_render_optimization.compat.flywheelshader.iris.GlUniformMcMatrix3f;
 import dev.hoyin1600p.vault_render_optimization.compat.flywheelshader.iris.GlUniformMcMatrix4f;
 import dev.hoyin1600p.vault_render_optimization.compat.flywheelshader.iris.NormalMatrixCache;
-import dev.hoyin1600p.vault_render_optimization.compat.flywheelshader.mixin.flw.ShaderInstanceAccessor;
+import net.coderbot.iris.pipeline.ShadowRenderer;
+import net.coderbot.iris.uniforms.CapturedRenderingState;
+import net.irisshaders.iris.api.v0.IrisApi;
+import net.minecraft.client.renderer.ShaderInstance;
+import org.lwjgl.opengl.GL20;
 
 public class IrisFlwCompatShaderWarp {
     private final NormalMatrixCache normalMatrices = new NormalMatrixCache();
@@ -22,36 +23,49 @@ public class IrisFlwCompatShaderWarp {
         this.shader = shader;
         int progId = shader.getId();
 
-        //ModelViewMat may be removed if the shader doesn't use it.
-        //If the MODEL_VIEW_MATRIX is null, the game will crash when we call ExtendedShader::apply().
-        if(shader.MODEL_VIEW_MATRIX == null){
-            ((ShaderInstanceAccessor) shader).vroFlywheel$setModelViewMatrix(
-                    new Uniform("ModelViewMat", 10, 16, shader)
-            );
-            shader.MODEL_VIEW_MATRIX.set(Matrix4f.createScaleMatrix(1,1,1));
-        }
-
-        uniformIrisProjMat = new GlUniformMcMatrix4f(GL20.glGetUniformLocation(progId,"iris_ProjMat"));
-        iris_uniformModelViewMat = new GlUniformMcMatrix4f(GL20.glGetUniformLocation(progId,"iris_ModelViewMat"));
-        int normalLocation = GL20.glGetUniformLocation(progId,"iris_NormalMat");
+        uniformIrisProjMat = new GlUniformMcMatrix4f(GL20.glGetUniformLocation(progId, "iris_ProjMat"));
+        iris_uniformModelViewMat = new GlUniformMcMatrix4f(GL20.glGetUniformLocation(progId, "iris_ModelViewMat"));
+        int normalLocation = GL20.glGetUniformLocation(progId, "iris_NormalMat");
         uniformNormalMatrix = normalLocation < 0 ? null : new GlUniformMcMatrix3f(normalLocation);
-        uniformModelViewProjMat = new GlUniformMcMatrix4f(GL20.glGetUniformLocation(progId,"flw_ModelViewProjMat"));
+        uniformModelViewProjMat = new GlUniformMcMatrix4f(GL20.glGetUniformLocation(progId, "flw_ModelViewProjMat"));
     }
 
     public void bind() {
+        boolean shadow = IrisApi.getInstance().isRenderingShadowPass();
+        Matrix4f projection = shadow
+                ? RenderSystem.getProjectionMatrix()
+                : CapturedRenderingState.INSTANCE.getGbufferProjection();
+        Matrix4f modelView = shadow
+                ? (ShadowRenderer.MODELVIEW != null ? ShadowRenderer.MODELVIEW : RenderSystem.getModelViewMatrix())
+                : CapturedRenderingState.INSTANCE.getGbufferModelView();
+
+        // Populate forward matrices before apply() so ExtendedShader derives matching inverses and normal matrix.
+        if (projection != null && shader.PROJECTION_MATRIX != null) {
+            shader.PROJECTION_MATRIX.set(projection);
+        }
+        if (modelView != null && shader.MODEL_VIEW_MATRIX != null) {
+            shader.MODEL_VIEW_MATRIX.set(modelView);
+        }
+
         shader.apply();
-        setProjectionMatrix(CapturedRenderingState.INSTANCE.getGbufferProjection());
-        setModelViewMatrix(CapturedRenderingState.INSTANCE.getGbufferModelView());
+
+        if (projection != null) {
+            setProjectionMatrix(projection);
+        }
+        if (modelView != null) {
+            setModelViewMatrix(modelView);
+        }
     }
 
-    public void unbind(){
+    public void unbind() {
         shader.clear();
     }
 
-    public int getProgramHandle(){
+    public int getProgramHandle() {
         return shader.getId();
     }
-    public void setProjectionMatrix(Matrix4f projectionMatrix){
+
+    public void setProjectionMatrix(Matrix4f projectionMatrix) {
         uniformIrisProjMat.set(projectionMatrix);
     }
 

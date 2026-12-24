@@ -43,6 +43,7 @@ public final class StaticVboDrawSession {
     private boolean extended;
     private boolean vanillaApplied;
     private boolean entityShardActive;
+    private int boundTexture0;
     private Matrix4f baseModelView;
     private Vector3f origLight0;
     private Vector3f origLight1;
@@ -140,16 +141,20 @@ public final class StaticVboDrawSession {
                 this.origLight1 = readVec3(activeShader.LIGHT1_DIRECTION.getFloatBuffer());
             }
             prepareAndApplyVanillaShaderOnce(activeShader);
+            this.boundTexture0 = RenderSystem.getShaderTexture(0);
             this.vanillaApplied = true;
         }
         return true;
     }
 
     /**
-     * Switches to {@code nextType} if it differs from the currently active render type.
+     * Switches to {@code nextType} if it differs from the currently active render type or if the
+     * bound shader / primary texture changed due to an intervening draw or flush.
      */
     public boolean ensureRenderType(RenderType nextType, boolean irisEntityWrapped) {
-        if (active && renderType == nextType) {
+        if (active && renderType == nextType
+                && RenderSystem.getShader() == shader
+                && (extended || RenderSystem.getShaderTexture(0) == boundTexture0)) {
             return true;
         }
         if (active) {
@@ -231,6 +236,8 @@ public final class StaticVboDrawSession {
         renderType = null;
         shader = null;
         format = null;
+        extended = false;
+        boundTexture0 = 0;
         baseModelView = null;
         origLight0 = null;
         origLight1 = null;

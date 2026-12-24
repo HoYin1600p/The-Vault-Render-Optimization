@@ -1,5 +1,7 @@
 package dev.hoyin1600p.vault_render_optimization.mixin;
 
+import dev.hoyin1600p.vault_render_optimization.client.chunk.terrain.OculusShadowBridge;
+import dev.hoyin1600p.vault_render_optimization.client.render.TerrainGraphInvalidator;
 import dev.hoyin1600p.vault_render_optimization.config.ClientOptimizationConfig;
 import me.jellysquid.mods.sodium.client.render.chunk.RenderSection;
 import me.jellysquid.mods.sodium.client.render.chunk.RenderSectionManager;
@@ -11,6 +13,7 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(value = RenderSectionManager.class, remap = false)
 public abstract class SodiumRenderSectionManagerCullingMixin {
@@ -34,6 +37,21 @@ public abstract class SodiumRenderSectionManagerCullingMixin {
 
     @Unique
     private double vro$horizontalLimitSq;
+
+    @Unique
+    private int vro$lastInvalidationGen;
+
+    @Inject(method = "isGraphDirty()Z", at = @At("RETURN"), cancellable = true, remap = false)
+    private void vro$dirtyOnTerrainInvalidation(CallbackInfoReturnable<Boolean> cir) {
+        if (OculusShadowBridge.areShadowsRendering()) {
+            return;
+        }
+        int currentGen = TerrainGraphInvalidator.generation();
+        if (currentGen != this.vro$lastInvalidationGen) {
+            this.vro$lastInvalidationGen = currentGen;
+            cir.setReturnValue(true);
+        }
+    }
 
     @Inject(
             method = "update(Lnet/minecraft/client/Camera;Lme/jellysquid/mods/sodium/client/util/frustum/Frustum;IZ)V",

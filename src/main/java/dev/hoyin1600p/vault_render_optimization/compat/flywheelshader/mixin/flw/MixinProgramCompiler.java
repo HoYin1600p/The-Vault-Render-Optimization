@@ -54,9 +54,10 @@ public abstract class MixinProgramCompiler<P extends WorldProgram> {
                 WorldRenderingPipeline pipeline = Iris.getPipelineManager().getPipelineNullable();
                 boolean isShadow = IrisApi.getInstance().isRenderingShadowPass();
 
-                P program = irisProgramCompiler.getProgram(ctx,isShadow);
-                if (program != null) cir.setReturnValue(program);
-                else {
+                P program = irisProgramCompiler.getProgram(ctx, isShadow);
+                if (program != null) {
+                    cir.setReturnValue(program);
+                } else if (!isShadow) {
                     if (pipeline instanceof NewWorldRenderingPipeline newPipeline) {
                         ShaderInstance shader = newPipeline.getShaderMap().getShader(ShaderKey.TEXTURED_COLOR);
                         if (shader instanceof ExtendedShader extendedShader) {

@@ -1,8 +1,11 @@
 package dev.hoyin1600p.vault_render_optimization.mixin;
 
+import com.simibubi.create.content.kinetics.belt.BeltBlock;
 import com.simibubi.create.content.kinetics.belt.BeltBlockEntity;
+import com.simibubi.create.content.kinetics.belt.BeltSlope;
+import dev.hoyin1600p.vault_render_optimization.client.create.CreateBoundsInvalidator;
 import dev.hoyin1600p.vault_render_optimization.config.ClientOptimizationConfig;
-import net.minecraft.core.Vec3i;
+import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import org.spongepowered.asm.mixin.Mixin;
@@ -20,6 +23,7 @@ public abstract class CreateBeltBoundsMixin {
     @Unique private int vro$cachedBeltLength = Integer.MIN_VALUE;
     @Unique private BlockState vro$cachedBeltState;
     @Unique private boolean vro$cachedController;
+    @Unique private int vro$cachedBoundsGeneration = Integer.MIN_VALUE;
 
     @Inject(method = "createRenderBoundingBox", at = @At("HEAD"), cancellable = true, remap = false)
     private void vro$createDirectionalBeltBounds(CallbackInfoReturnable<AABB> cir) {
@@ -33,15 +37,17 @@ public abstract class CreateBeltBoundsMixin {
             return;
         }
 
-        int length = Math.max(0, beltLength - 1);
-        Vec3i direction = belt.getBeltChainDirection();
-        AABB bounds = new AABB(belt.getBlockPos());
-        bounds = bounds.expandTowards(
-                direction.getX() * length,
-                direction.getY() * length,
-                direction.getZ() * length
-        );
-        cir.setReturnValue(bounds.inflate(0.25));
+        BlockState state = belt.getBlockState();
+        if (!state.hasProperty(BeltBlock.HORIZONTAL_FACING) || !state.hasProperty(BeltBlock.SLOPE)) {
+            return;
+        }
+
+        Direction facing = state.getValue(BeltBlock.HORIZONTAL_FACING);
+        BeltSlope slope = state.getValue(BeltBlock.SLOPE);
+        boolean vertical = slope == BeltSlope.VERTICAL;
+        int verticality = slope == BeltSlope.UPWARD ? 1 : slope == BeltSlope.DOWNWARD ? -1 : 0;
+        cir.setReturnValue(CreateBoundsInvalidator.computeBeltBounds(
+                belt.getBlockPos(), facing, vertical, verticality, beltLength));
     }
 
     @Redirect(
@@ -55,18 +61,22 @@ public abstract class CreateBeltBoundsMixin {
     private void vro$invalidateBoundsOnlyWhenShapeChanges(BeltBlockEntity belt) {
         if (!ClientOptimizationConfig.optimizationsEnabled()
                 || !ClientOptimizationConfig.createSmartRenderBounds) {
+            vro$cachedBoundsGeneration = Integer.MIN_VALUE;
             ((CreateCachedRenderBoundsAccessor) (Object) belt).vro$invalidateRenderBoundingBox();
             return;
         }
 
         BlockState state = belt.getBlockState();
         boolean controller = belt.isController();
+        int generation = CreateBoundsInvalidator.generation();
         if (vro$cachedBeltLength != beltLength
                 || vro$cachedBeltState != state
-                || vro$cachedController != controller) {
+                || vro$cachedController != controller
+                || vro$cachedBoundsGeneration != generation) {
             vro$cachedBeltLength = beltLength;
             vro$cachedBeltState = state;
             vro$cachedController = controller;
+            vro$cachedBoundsGeneration = generation;
             ((CreateCachedRenderBoundsAccessor) (Object) belt).vro$invalidateRenderBoundingBox();
         }
     }

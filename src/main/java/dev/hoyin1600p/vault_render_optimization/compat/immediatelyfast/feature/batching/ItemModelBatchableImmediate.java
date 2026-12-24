@@ -49,23 +49,26 @@ public class ItemModelBatchableImmediate extends BatchableImmediate {
     @Override
     public void endBatch() {
         RenderSystem.getModelViewStack().pushPose();
-        RenderSystem.getModelViewStack().setIdentity();
-        RenderSystem.applyModelViewMatrix();
-        RenderSystem.setShaderColor(1F, 1F, 1F, 1F);
-        RenderSystem.setShaderTexture(0, InventoryMenu.BLOCK_ATLAS);
-        RenderSystem.enableBlend();
-        if (this.guiDepthLighting) {
-            Lighting.setupFor3DItems();
-        } else {
-            Lighting.setupForFlatItems();
+        try {
+            RenderSystem.getModelViewStack().setIdentity();
+            RenderSystem.applyModelViewMatrix();
+            RenderSystem.setShaderColor(1F, 1F, 1F, 1F);
+            RenderSystem.setShaderTexture(0, InventoryMenu.BLOCK_ATLAS);
+            RenderSystem.enableBlend();
+            if (this.guiDepthLighting) {
+                Lighting.setupFor3DItems();
+            } else {
+                Lighting.setupForFlatItems();
+            }
+            super.endBatch();
+        } finally {
+            if (!this.guiDepthLighting) {
+                Lighting.setupFor3DItems();
+            }
+            RenderSystem.disableBlend();
+            RenderSystem.getModelViewStack().popPose();
+            RenderSystem.applyModelViewMatrix();
         }
-        super.endBatch();
-        if (!this.guiDepthLighting) {
-            Lighting.setupFor3DItems();
-        }
-        RenderSystem.disableBlend();
-        RenderSystem.getModelViewStack().popPose();
-        RenderSystem.applyModelViewMatrix();
     }
 
 }

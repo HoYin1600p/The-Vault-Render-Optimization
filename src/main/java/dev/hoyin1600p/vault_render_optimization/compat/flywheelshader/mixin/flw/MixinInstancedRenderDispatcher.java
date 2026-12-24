@@ -20,7 +20,9 @@ public class MixinInstancedRenderDispatcher {
 
     @Inject(method = "renderLayer",at=@At("HEAD"),cancellable = true)
     private static void vroFlywheel$renderLayer(RenderLayerEvent event, CallbackInfo ci){
-        if(RenderLayerEventStateManager.isSkip())
+        if (RenderLayerEventStateManager.isSkip()
+                || (RenderLayerEventStateManager.isRenderingShadow() && FlywheelShaderCompatState.hasFailed())) {
             ci.cancel();
+        }
     }
 }

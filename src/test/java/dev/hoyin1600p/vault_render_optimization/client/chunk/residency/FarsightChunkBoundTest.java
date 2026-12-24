@@ -2,6 +2,7 @@ package dev.hoyin1600p.vault_render_optimization.client.chunk.residency;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import org.junit.jupiter.api.Test;
 
 class FarsightChunkBoundTest {
@@ -19,6 +20,17 @@ class FarsightChunkBoundTest {
         assertTrue(FarsightChunkBound.exceedsBound(14, 0, 0, 0, bound));
         assertTrue(FarsightChunkBound.exceedsBound(0, -14, 0, 0, bound));
         assertFalse(FarsightChunkBound.exceedsBound(113, 100, 100, 100, bound));
+    }
+
+    @Test
+    void disabledModeRefusesNewEntriesAndClearsExistingTrackedSet() {
+        LongOpenHashSet tracked = new LongOpenHashSet();
+        assertTrue(FarsightChunkBound.recordForgetIfEnabled(true, tracked, 10L));
+        assertTrue(FarsightChunkBound.recordForgetIfEnabled(true, tracked, 20L));
+        assertEquals(2, tracked.size());
+
+        assertFalse(FarsightChunkBound.recordForgetIfEnabled(false, tracked, 30L));
+        assertTrue(tracked.isEmpty());
     }
 
     @Test

@@ -29,12 +29,18 @@ import dev.hoyin1600p.vault_render_optimization.compat.flywheelshader.flywheel.I
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.WeakHashMap;
 
 public abstract class IrisProgramCompilerBase<P extends WorldProgram> {
     // Every live compiler, so a destroyed Oculus pipeline can be dropped from all of their caches.
     private static final Set<IrisProgramCompilerBase<?>> COMPILERS = Collections.newSetFromMap(new WeakHashMap<>());
+    private static final ThreadLocal<Integer> FLYWHEEL_SHADER_COMPILE_DEPTH = ThreadLocal.withInitial(() -> 0);
+
+    public static boolean isCompilingFlywheelShader() {
+        return FLYWHEEL_SHADER_COMPILE_DEPTH.get() > 0;
+    }
 
     Map<WorldRenderingPipeline, HashMap<ProgramContext, P>> programCache = new HashMap<>();
 
@@ -121,6 +127,8 @@ public abstract class IrisProgramCompilerBase<P extends WorldProgram> {
 
     protected P createWorldProgramBySource(ProgramContext ctx, boolean isShadow, IrisRenderingPipelineAccessor pipeline, ProgramSource processedSource) {
         ShaderInstance override = null;
+        int compileDepth = FLYWHEEL_SHADER_COMPILE_DEPTH.get();
+        FLYWHEEL_SHADER_COMPILE_DEPTH.set(compileDepth + 1);
         try {
             if (isShadow) {
                 override = pipeline.callCreateShadowShader(
@@ -134,6 +142,12 @@ public abstract class IrisProgramCompilerBase<P extends WorldProgram> {
 
         } catch (Exception exception) {
             VroFlywheelShaderCompat.LOGGER.warn("Could not compile Flywheel shader candidate", exception);
+        } finally {
+            if (compileDepth == 0) {
+                FLYWHEEL_SHADER_COMPILE_DEPTH.remove();
+            } else {
+                FLYWHEEL_SHADER_COMPILE_DEPTH.set(compileDepth);
+            }
         }
 
         if (override != null) {
@@ -156,7 +170,20 @@ public abstract class IrisProgramCompilerBase<P extends WorldProgram> {
     }
 
     public void clear() {
-        programCache.clear();
-        shadowProgramCache.clear();
+        // Oculus owns shader disposal when the pipeline is destroyed, so retain valid compiled
+        // programs for the active pipeline across renderer reloads instead of compiling duplicates.
+        WorldRenderingPipeline current = Iris.getPipelineManager().getPipelineNullable();
+        programCache.entrySet().removeIf(entry -> entry.getKey() != current);
+        shadowProgramCache.entrySet().removeIf(entry -> entry.getKey() != current);
+        if (current != null) {
+            HashMap<ProgramContext, P> main = programCache.get(current);
+            if (main != null) {
+                main.values().removeIf(Objects::isNull);
+            }
+            HashMap<ProgramContext, P> shadow = shadowProgramCache.get(current);
+            if (shadow != null) {
+                shadow.values().removeIf(Objects::isNull);
+            }
+        }
     }
 }

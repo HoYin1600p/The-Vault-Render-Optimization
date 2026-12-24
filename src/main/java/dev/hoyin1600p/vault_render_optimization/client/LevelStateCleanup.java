@@ -1,10 +1,11 @@
 package dev.hoyin1600p.vault_render_optimization.client;
 
 import dev.hoyin1600p.vault_render_optimization.VaultRenderOptimization;
-import dev.hoyin1600p.vault_render_optimization.client.chunk.terrain.RegionDrawBatchCache;
+import dev.hoyin1600p.vault_render_optimization.client.chunk.terrain.RegionDrawBatchCacheRegistry;
 import dev.hoyin1600p.vault_render_optimization.client.chunk.terrain.ShadowChunkGraphCache;
 import dev.hoyin1600p.vault_render_optimization.client.create.CreateContraptionWorldCleanup;
 import dev.hoyin1600p.vault_render_optimization.client.create.FlywheelGpuCleanup;
+import dev.hoyin1600p.vault_render_optimization.client.hud.VaultHudCacheCleanup;
 import dev.hoyin1600p.vault_render_optimization.client.staticvbo.StaticVboRegistry;
 import dev.hoyin1600p.vault_render_optimization.mixin.CreateAdditionEnergyNetworkManagerAccessor;
 import dev.hoyin1600p.vault_render_optimization.mixin.PowahCableNetAccessor;
@@ -36,8 +37,9 @@ public final class LevelStateCleanup {
 
         cachedLearnedAbilities = null;
         StaticVboRegistry.onLevelUnload();
-        RegionDrawBatchCache.clearAll();
+        RegionDrawBatchCacheRegistry.clearAll();
         ShadowChunkGraphCache.invalidateAll();
+        VaultHudCacheCleanup.onWorldUnload();
 
         if (FlywheelGpuCleanup.shouldFixFlywheelLeaks() && ModList.get().isLoaded(ModIds.CREATE)) {
             CreateContraptionWorldCleanup.clearFallbackMeshesOnUnload();

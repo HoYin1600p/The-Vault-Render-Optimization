@@ -29,6 +29,7 @@ public class VroImmediatelyFastMixinPlugin implements IMixinConfigPlugin {
 
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
+        // VroImmediatelyFast.applied() gates on Compare Mode, config.enabled, standalone mod, and Oculus preflight.
         if (!mixinClassName.startsWith(this.mixinPackage) || !VroImmediatelyFast.applied()) return false;
 
         final String mixinName = mixinClassName.substring(this.mixinPackage.length());

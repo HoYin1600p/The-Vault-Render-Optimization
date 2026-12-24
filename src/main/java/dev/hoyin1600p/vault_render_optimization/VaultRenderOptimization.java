@@ -58,14 +58,14 @@ public final class VaultRenderOptimization {
         modEventBus.addListener(this::onClientSetup);
         modEventBus.addListener(this::onRegisterClientReloadListeners);
         MinecraftForge.EVENT_BUS.addListener(this::onRegisterClientCommands);
-        MinecraftForge.EVENT_BUS.addListener(EventPriority.LOWEST, true, HudTextGeometry::begin);
-        MinecraftForge.EVENT_BUS.addListener(EventPriority.LOWEST, HudTextGeometry::end);
-        MinecraftForge.EVENT_BUS.addListener(HudTextGeometry::frameBoundary);
         if (supportsFlywheelBackendManagement()) {
             dev.hoyin1600p.vault_render_optimization.client.create.FlywheelBackendOverride.enableManagement();
             MinecraftForge.EVENT_BUS.addListener(FlywheelBackendManager::onClientTick);
         }
         if (FMLEnvironment.dist.isClient()) {
+            MinecraftForge.EVENT_BUS.addListener(EventPriority.LOWEST, true, HudTextGeometry::begin);
+            MinecraftForge.EVENT_BUS.addListener(EventPriority.LOWEST, HudTextGeometry::end);
+            MinecraftForge.EVENT_BUS.addListener(HudTextGeometry::frameBoundary);
             MinecraftForge.EVENT_BUS.addListener(BenchmarkFrameHook::onRenderTick);
             MinecraftForge.EVENT_BUS.addListener(BenchmarkFrameHook::onClientTick);
             MinecraftForge.EVENT_BUS.addListener(BenchmarkFrameHook::onWorldUnload);

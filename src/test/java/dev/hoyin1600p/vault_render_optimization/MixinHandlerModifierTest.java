@@ -78,6 +78,34 @@ class MixinHandlerModifierTest {
         assertTrue(problems.isEmpty(), String.join("\n", problems));
     }
 
+    @Test
+    void classMixinsContainNoNonPrivateStaticHelperMethods() throws Exception {
+        List<String> problems = new ArrayList<>();
+        List<String> exemptAnnotations = List.of(
+                "Lorg/spongepowered/asm/mixin/Shadow;",
+                "Lorg/spongepowered/asm/mixin/Overwrite;",
+                "Lorg/spongepowered/asm/mixin/gen/Accessor;",
+                "Lorg/spongepowered/asm/mixin/gen/Invoker;"
+        );
+        for (ClassNode mixin : vroMixins()) {
+            if ((mixin.access & Opcodes.ACC_INTERFACE) != 0) continue;
+            for (MethodNode method : mixin.methods) {
+                if (method.name.equals("<clinit>")) continue;
+                boolean isStatic = (method.access & Opcodes.ACC_STATIC) != 0;
+                boolean isPrivate = (method.access & Opcodes.ACC_PRIVATE) != 0;
+                boolean isSynthetic = (method.access & Opcodes.ACC_SYNTHETIC) != 0;
+                if (!isStatic || isPrivate || isSynthetic) continue;
+                boolean exempt = method.visibleAnnotations != null && method.visibleAnnotations.stream()
+                        .anyMatch(a -> exemptAnnotations.contains(a.desc));
+                if (!exempt) {
+                    problems.add(mixin.name + "." + method.name + method.desc);
+                }
+            }
+        }
+        assertTrue(problems.isEmpty(),
+                "Mixin 0.8.5 rejects non-private static methods in class mixins:\n" + String.join("\n", problems));
+    }
+
     private static List<ClassNode> vroMixins() throws IOException, URISyntaxException {
         Path root = Path.of(MixinHandlerModifierTest.class.getClassLoader()
                 .getResource("dev/hoyin1600p/vault_render_optimization/VaultRenderOptimization.class").toURI())

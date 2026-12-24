@@ -131,7 +131,6 @@ public final class FlywheelShaderCompatState {
             return;
         }
         fallbackPending = false;
-        Backend.refresh();
         Backend.reloadWorldRenderers();
     }
 

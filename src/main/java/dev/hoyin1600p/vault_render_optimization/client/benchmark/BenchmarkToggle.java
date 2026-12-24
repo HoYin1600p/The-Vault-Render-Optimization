@@ -14,4 +14,9 @@ public interface BenchmarkToggle {
     default String unavailableReason() {
         return "unavailable in the current rendering environment";
     }
+
+    /** Checked after warmup while the toggle is on; return non-empty to skip a path that failed to activate. */
+    default String runtimeUnavailableReason() {
+        return "";
+    }
 }

@@ -15,10 +15,11 @@
     "2.0.2": "Xaero's World Map 1.47.0 startup crash fix",
     "2.0.3": "[CRITICAL] Restores Vault HUD item batching on Vault Hunters 3.22.2 / Remastered 4.0.2 (with custom tint support)",
     "2.1.0": "[CRITICAL] Native Vault-styled settings UI (no Cloth Config), Vault Options update badges, and Forge Vault version checks",
-    "2.1.1": "[CRITICAL] Fixes Embeddium chunk rendering crash on LWJGL 3.2.3+ / 3.3.1+"
+    "2.1.1": "[CRITICAL] Fixes Embeddium chunk rendering crash on LWJGL 3.2.3+ / 3.3.1+",
+    "2.2.0": "[CRITICAL] Fixes invisible terrain faces on region batch resize, vanilla-Forge unload crash, mob pushback, static VBO leaks, Vault HUD overlay/potion rendering, and Create/Flywheel/Oculus stability"
   },
   "promos": {
-    "1.18.2-latest": "2.1.1",
-    "1.18.2-recommended": "2.1.1"
+    "1.18.2-latest": "2.2.0",
+    "1.18.2-recommended": "2.2.0"
   }
 }

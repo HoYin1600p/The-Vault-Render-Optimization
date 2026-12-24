@@ -91,16 +91,34 @@ public abstract class FlywheelGpuInstancerBufferMixin<D extends InstanceData> ex
             return;
         }
 
-        try (MappedBuffer mapped = new MappedBuffer(mappedVbo, raw, 0L, capacity)) {
-            StructWriter<D> writer = this.instancedType.getWriter(mapped);
-            for (int i = 0; i < size; i++) {
-                D instance = this.data.get(i);
-                instance.checkDirtyAndClear();
-                writer.write(instance);
+        boolean completed = false;
+        try {
+            try (MappedBuffer mapped = new MappedBuffer(mappedVbo, raw, 0L, capacity)) {
+                StructWriter<D> writer = this.instancedType.getWriter(mapped);
+                for (int i = 0; i < size; i++) {
+                    D instance = this.data.get(i);
+                    writer.write(instance);
+                }
             }
+            // Commit only after MappedBuffer.close() (glUnmapBuffer) succeeds.
+            completed = true;
         } catch (Exception failure) {
             Flywheel.LOGGER.error("Error updating GPUInstancer with invalidated buffer:", failure);
         }
-        ci.cancel();
+        if (completed) {
+            for (int i = 0; i < size; i++) {
+                this.data.get(i).checkDirtyAndClear();
+            }
+            ci.cancel();
+        } else {
+            // GL_MAP_INVALIDATE_BUFFER_BIT discarded prior contents; force the fallback update
+            // to rewrite every active instance rather than only those previously marked dirty.
+            for (int i = 0; i < size; i++) {
+                D instance = this.data.get(i);
+                if (instance != null && instance.getOwner() != null) {
+                    instance.markDirty();
+                }
+            }
+        }
     }
 }

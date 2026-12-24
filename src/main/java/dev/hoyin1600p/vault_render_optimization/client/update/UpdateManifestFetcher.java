@@ -5,6 +5,7 @@ import dev.hoyin1600p.vault_render_optimization.config.model.UpdateNotice;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -18,6 +19,7 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 final class UpdateManifestFetcher {
@@ -85,10 +87,20 @@ final class UpdateManifestFetcher {
                 .build();
 
         AtomicReference<InputStream> openStream = new AtomicReference<>();
-        CompletableFuture<Optional<UpdateNotice>> result = client().sendAsync(
-                request,
-                HttpResponse.BodyHandlers.ofInputStream()
-        ).thenApplyAsync(response -> {
+        AtomicBoolean readerDone = new AtomicBoolean();
+        CompletableFuture<HttpResponse<InputStream>> responseFuture;
+        try {
+            responseFuture = client().sendAsync(
+                    request,
+                    HttpResponse.BodyHandlers.ofInputStream()
+            );
+        } catch (UncheckedIOException failure) {
+            return CompletableFuture.failedFuture(failure);
+        } catch (RuntimeException failure) {
+            return CompletableFuture.failedFuture(failure);
+        }
+
+        CompletableFuture<Optional<UpdateNotice>> result = responseFuture.thenApplyAsync(response -> {
             InputStream stream = response.body();
             openStream.set(stream);
             try (stream) {
@@ -118,24 +130,47 @@ final class UpdateManifestFetcher {
                 );
             } catch (IOException exception) {
                 throw new CompletionException(exception);
+            } finally {
+                readerDone.set(true);
             }
         }, BODY_READER).orTimeout(
                 requestTimeout.toMillis(),
                 TimeUnit.MILLISECONDS
         );
+        // Track stream ownership on the response future too so late responses after a
+        // timeout or cancellation are always closed.
+        responseFuture.whenComplete((response, error) -> {
+            if (response != null) {
+                InputStream stream = response.body();
+                openStream.compareAndSet(null, stream);
+                if (result.isDone() && !readerDone.get()) {
+                    closeQuietly(stream);
+                }
+            }
+        });
         // Closing the stream unblocks a reader stuck on a dripping response
         // after a timeout or cancellation.
         result.whenComplete((value, error) -> {
             InputStream stream = openStream.get();
             if (stream != null) {
-                try {
-                    stream.close();
-                } catch (IOException ignored) {
-                    // Nothing further to release.
-                }
+                closeQuietly(stream);
+            }
+            if (result.isCancelled() || error != null) {
+                responseFuture.cancel(true);
             }
         });
         return result;
+    }
+
+    private static void closeQuietly(InputStream stream) {
+        if (stream == null) {
+            return;
+        }
+        try {
+            stream.close();
+        } catch (IOException ignored) {
+            // Nothing further to release.
+        }
     }
 
     private static byte[] readCapped(InputStream stream) throws IOException {

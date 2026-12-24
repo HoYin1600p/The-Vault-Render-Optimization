@@ -1,6 +1,8 @@
 package dev.hoyin1600p.vault_render_optimization.client.bugreport;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -11,6 +13,7 @@ import java.util.stream.Stream;
 
 /** Finds the newest Minecraft crash report and pulls out its exception line. */
 public final class CrashReports {
+    public static final int MAX_REPORT_BYTES = 512 * 1024;
     private static final Pattern THROWABLE_LINE = Pattern.compile(
             "^(?:Caused by: )?[\\w$]+(?:\\.[\\w$]+)+(?:Exception|Error|Throwable)\\b.*");
 
@@ -31,9 +34,30 @@ public final class CrashReports {
         }
     }
 
-    /** Reads the file leniently: a crash report with broken bytes is still worth sending. */
+    /** Reads up to {@link #MAX_REPORT_BYTES} leniently so oversized crash reports cannot freeze the client. */
     public static String read(Path file) throws IOException {
-        return new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        byte[] buffer = new byte[8192];
+        boolean truncated = false;
+        try (InputStream input = Files.newInputStream(file)) {
+            int remaining = MAX_REPORT_BYTES;
+            while (remaining > 0) {
+                int read = input.read(buffer, 0, Math.min(buffer.length, remaining));
+                if (read < 0) {
+                    break;
+                }
+                output.write(buffer, 0, read);
+                remaining -= read;
+            }
+            if (remaining == 0 && input.read() >= 0) {
+                truncated = true;
+            }
+        }
+        String text = output.toString(StandardCharsets.UTF_8);
+        if (truncated) {
+            text += "\n\n[Truncated by VRO: crash report exceeded " + (MAX_REPORT_BYTES / 1024) + " KiB preview limit.]\n";
+        }
+        return text;
     }
 
     /**

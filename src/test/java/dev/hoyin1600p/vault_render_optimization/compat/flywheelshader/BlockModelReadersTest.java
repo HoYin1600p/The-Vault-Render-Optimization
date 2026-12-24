@@ -138,18 +138,15 @@ class BlockModelReadersTest {
         } finally { reader.delete(); MemoryUtil.memFree(data); }
     }
 
-    @Test void bothExtendedReaderAllocationsHaveCleanup() throws Exception {
+    @Test void bothExtendedReadersUseSingleInheritedAllocation() throws Exception {
         for (var type : new Class<?>[]{IrisBlockVertexListUnsafe.class, IrisBlockVertexListUnsafe.Shaded.class}) {
             try (var stream = type.getResourceAsStream("/" + type.getName().replace('.', '/') + ".class")) {
                 var node = new ClassNode();
                 new ClassReader(stream).accept(node, 0);
-                var method = node.methods.stream().filter(m -> m.name.equals("delete")).findFirst().orElseThrow();
-                boolean delegate = false, parent = false;
-                for (var insn : method.instructions) if (insn instanceof MethodInsnNode call && call.name.equals("delete")) {
-                    delegate |= call.owner.endsWith("IrisBlockVertexReaderImpl");
-                    parent |= call.owner.contains("BlockVertexListUnsafe");
-                }
-                assertTrue(delegate && parent); // delegate and inherited constructor each own a native copy
+                boolean createsDelegate = node.fields.stream().anyMatch(f -> f.desc.endsWith("IrisBlockVertexReaderImpl;"));
+                assertFalse(createsDelegate, type.getSimpleName() + " must not allocate a second IrisBlockVertexReaderImpl copy");
+                boolean overridesDelete = node.methods.stream().anyMatch(m -> m.name.equals("delete"));
+                assertFalse(overridesDelete, type.getSimpleName() + " inherits single-copy delete() from AbstractVertexList");
             }
         }
     }

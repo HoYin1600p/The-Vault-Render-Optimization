@@ -1,6 +1,7 @@
 package dev.hoyin1600p.vault_render_optimization.mixin;
 
 import dev.hoyin1600p.vault_render_optimization.client.shader.UniformLocationCache;
+import dev.hoyin1600p.vault_render_optimization.config.ClientOptimizationConfig;
 import org.lwjgl.opengl.GL;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL20;
@@ -38,6 +39,9 @@ public abstract class VaultNativeShaderUniformMixin {
 
     @Unique
     private int vro$uniformLocation(String uniformName) {
+        if (!ClientOptimizationConfig.optimizationsEnabled()) {
+            return GL20.glGetUniformLocation(loadedShader, uniformName);
+        }
         if (vro$uniformLocations == null) {
             vro$uniformLocations = new UniformLocationCache();
         }

@@ -54,21 +54,56 @@ public abstract class BlockEntityRenderBoundsCacheMixin implements IForgeBlockEn
         Object self = this;
         BlockState state = this.blockState;
         Level lvl = this.level;
+        Block block = state.getBlock();
         if (!ClientOptimizationConfig.optimizationsEnabled()
                 || !ClientOptimizationConfig.blockEntityRenderBoundsCache
                 || self instanceof ShulkerBoxBlockEntity
-                || self instanceof PistonMovingBlockEntity) {
+                || self instanceof PistonMovingBlockEntity
+                || (block != null && block.hasDynamicShape())) {
             return vro$computeForgeDefaultRenderBounds(state, lvl, this.worldPosition);
         }
         AABB cached = this.vro$cachedRenderBounds;
         if (cached != null && state == this.vro$cachedBoundsState && lvl == this.vro$cachedBoundsLevel) {
             return cached;
         }
-        AABB computed = vro$computeForgeDefaultRenderBounds(state, lvl, this.worldPosition);
-        this.vro$cachedRenderBounds = computed;
+        return vro$computeAndCache(state, lvl, this.worldPosition);
+    }
+
+    /**
+     * Computes Forge's default render bounds and caches the result only when collision-shape
+     * lookup succeeded without falling back to the exception box.
+     */
+    @Unique
+    private AABB vro$computeAndCache(BlockState state, Level lvl, BlockPos pos) {
+        AABB bb = IForgeBlockEntity.INFINITE_EXTENT_AABB;
+        Block block = state.getBlock();
+        int x = pos.getX();
+        int y = pos.getY();
+        int z = pos.getZ();
+        if (block == Blocks.ENCHANTING_TABLE) {
+            bb = new AABB(x, y, z, x + 1, y + 1, z + 1);
+        } else if (block == Blocks.CHEST || block == Blocks.TRAPPED_CHEST) {
+            bb = new AABB(x - 1, y, z - 1, x + 2, y + 2, z + 2);
+        } else if (block == Blocks.STRUCTURE_BLOCK) {
+            bb = IForgeBlockEntity.INFINITE_EXTENT_AABB;
+        } else if (block != null && block != Blocks.BEACON) {
+            AABB cbb = null;
+            try {
+                VoxelShape collisionShape = state.getCollisionShape(lvl, pos);
+                if (!collisionShape.isEmpty()) {
+                    cbb = collisionShape.bounds().move(pos);
+                }
+            } catch (Exception e) {
+                return new AABB(x - 1, y, z - 1, x + 1, y + 1, z + 1);
+            }
+            if (cbb != null) {
+                bb = cbb;
+            }
+        }
+        this.vro$cachedRenderBounds = bb;
         this.vro$cachedBoundsState = state;
         this.vro$cachedBoundsLevel = lvl;
-        return computed;
+        return bb;
     }
 
     /**

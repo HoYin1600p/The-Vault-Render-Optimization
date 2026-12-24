@@ -30,6 +30,8 @@ public final class ShadowChunkGraphCache {
     private double camX, camY, camZ;
     private float yaw, pitch;
     private float fogDistance;
+    private float projM00;
+    private float projM11;
     private boolean spectator;
     private int renderDistance;
     private boolean smartCull;
@@ -46,6 +48,7 @@ public final class ShadowChunkGraphCache {
                             double camX, double camY, double camZ,
                             float yaw, float pitch,
                             float fogDistance,
+                            float projM00, float projM11,
                             boolean spectator, int renderDistance, boolean smartCull,
                             long gameTime, long wallNanos, float timeOfDay,
                             int refreshTicks) {
@@ -57,7 +60,9 @@ public final class ShadowChunkGraphCache {
                 || this.spectator != spectator
                 || this.renderDistance != renderDistance
                 || this.smartCull != smartCull
-                || Float.compare(this.fogDistance, fogDistance) != 0) {
+                || Float.compare(this.fogDistance, fogDistance) != 0
+                || Float.compare(this.projM00, projM00) != 0
+                || Float.compare(this.projM11, projM11) != 0) {
             return false;
         }
 
@@ -91,6 +96,7 @@ public final class ShadowChunkGraphCache {
                        double camX, double camY, double camZ,
                        float yaw, float pitch,
                        float fogDistance,
+                       float projM00, float projM11,
                        boolean spectator, int renderDistance, boolean smartCull,
                        long gameTime, long wallNanos, float timeOfDay) {
         this.valid = true;
@@ -102,6 +108,8 @@ public final class ShadowChunkGraphCache {
         this.yaw = yaw;
         this.pitch = pitch;
         this.fogDistance = fogDistance;
+        this.projM00 = projM00;
+        this.projM11 = projM11;
         this.spectator = spectator;
         this.renderDistance = renderDistance;
         this.smartCull = smartCull;

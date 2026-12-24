@@ -13,14 +13,20 @@ import dev.hoyin1600p.vault_render_optimization.compat.immediatelyfast.feature.c
 import dev.hoyin1600p.vault_render_optimization.config.ClientOptimizationConfig;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.client.renderer.entity.ItemRenderer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemStack;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
+import org.lwjgl.opengl.GL11;
 
 /**
  * Self-contained, privately buffered HUD batcher scoped strictly to Vault Hunters'
@@ -34,8 +40,11 @@ public final class VaultHudBatchingHelper {
     private static final float BAR_ATLAS_WIDTH = 128.0F;
     private static final float BAR_ATLAS_HEIGHT = 256.0F;
     private static final int WHITE_TINT_RGB = 0xFFFFFF;
+    private static final String VAULT_NAMESPACE = "the_vault";
+    private static final String VAULT_POTION_PATH = "vault_potion";
 
     private static final List<PendingDecoration> PENDING_DECORATIONS = new ArrayList<>(16);
+    private static final AtomicBoolean FRAME_BOUNDARY_HOOKED = new AtomicBoolean();
 
     private static BufferBuilder barArtBuilder;
     private static ResourceLocation barArtAtlas;
@@ -53,6 +62,7 @@ public final class VaultHudBatchingHelper {
 
     private static boolean active;
     private static boolean currentItemBatched;
+    private static boolean flushing;
     private static int pendingCount;
 
     private VaultHudBatchingHelper() {
@@ -62,12 +72,72 @@ public final class VaultHudBatchingHelper {
         return active;
     }
 
-    public static boolean canBatchScaledItem(boolean grayscale, float alpha) {
+    static boolean isFlushing() {
+        return flushing;
+    }
+
+    static boolean isCurrentItemBatchedRaw() {
+        return currentItemBatched;
+    }
+
+    static void activateForTest() {
+        active = true;
+        currentItemBatched = false;
+        flushing = false;
+        pendingCount = 0;
+        barArtActive = false;
+        barArtAtlas = null;
+        usesBarActive = false;
+    }
+
+    static void resetForTest() {
+        active = false;
+        currentItemBatched = false;
+        flushing = false;
+        pendingCount = 0;
+        barArtActive = false;
+        barArtAtlas = null;
+        usesBarActive = false;
+    }
+
+    private static void ensureFrameBoundaryHook() {
+        if (!FRAME_BOUNDARY_HOOKED.compareAndSet(false, true)) {
+            return;
+        }
+        MinecraftForge.EVENT_BUS.addListener(EventPriority.LOWEST, (TickEvent.RenderTickEvent event) -> {
+            if (event.phase == TickEvent.Phase.END && active) {
+                abortFrame();
+            }
+        });
+    }
+
+    public static boolean isImmediateDrawGuiItem(ItemStack stack) {
+        if (stack == null || stack.isEmpty()) {
+            return false;
+        }
+        return isImmediateDrawGuiItemId(stack.getItem().getRegistryName());
+    }
+
+    static boolean isImmediateDrawGuiItemId(ResourceLocation id) {
+        return id != null
+                && VAULT_NAMESPACE.equals(id.getNamespace())
+                && VAULT_POTION_PATH.equals(id.getPath());
+    }
+
+    private static boolean canBatchScaledItem(boolean grayscale, float alpha) {
         return active && !grayscale && alpha >= 0.999F;
     }
 
-    public static boolean canBatchScaledItem(boolean grayscale, float alpha, int tintRgb) {
+    public static boolean canBatchScaledItem(ItemStack stack, boolean grayscale, float alpha) {
+        return canBatchScaledItem(grayscale, alpha) && !isImmediateDrawGuiItem(stack);
+    }
+
+    private static boolean canBatchScaledItem(boolean grayscale, float alpha, int tintRgb) {
         return canBatchScaledItem(grayscale, alpha) && isWhiteTintRgb(tintRgb);
+    }
+
+    public static boolean canBatchScaledItem(ItemStack stack, boolean grayscale, float alpha, int tintRgb) {
+        return canBatchScaledItem(grayscale, alpha, tintRgb) && !isImmediateDrawGuiItem(stack);
     }
 
     static boolean isWhiteTintRgb(int tintRgb) {
@@ -76,16 +146,20 @@ public final class VaultHudBatchingHelper {
 
     public static void beginFrame() {
         scratchInUse = false;
-        if (active
-                || !ClientOptimizationConfig.optimizationsEnabled()
+        if (active) {
+            abortFrame();
+        }
+        if (!ClientOptimizationConfig.optimizationsEnabled()
                 || !ClientOptimizationConfig.vaultHudBatching
                 || !VroImmediatelyFast.applied()
                 || !VroImmediatelyFast.config.hud_batching
                 || !RenderSystem.isOnRenderThread()) {
             return;
         }
+        ensureFrameBoundaryHook();
         active = true;
         currentItemBatched = false;
+        flushing = false;
         pendingCount = 0;
         barArtActive = false;
         barArtAtlas = null;
@@ -287,13 +361,67 @@ public final class VaultHudBatchingHelper {
         return true;
     }
 
-    public static void endFrame() {
-        if (!active) {
+    private static boolean hasPendingWork() {
+        return (barArtActive && barArtBuilder != null)
+                || (unlitItemBatch != null && unlitItemBatch.hasActiveLayers())
+                || (litItemBatch != null && litItemBatch.hasActiveLayers())
+                || pendingCount > 0
+                || (usesBarActive && usesBarBuilder != null)
+                || (textBatch != null && textBatch.hasActiveLayers());
+    }
+
+    /**
+     * Submits all currently queued batches in original order while keeping batching active.
+     * Preserves the caller's OpenGL/RenderSystem state so immediate draws that trigger this
+     * flush (such as {@code GuiComponent.innerBlit} or {@code ScreenDrawHelper.draw}) render
+     * with their own shader, texture, color, blend, and depth settings.
+     */
+    public static void flushPending() {
+        if (!active || flushing || !hasPendingWork()) {
             return;
         }
-        active = false;
-        currentItemBatched = false;
+        boolean prevBlend = GL11.glIsEnabled(GL11.GL_BLEND);
+        int prevSrcRgb = GL11.glGetInteger(org.lwjgl.opengl.GL14C.GL_BLEND_SRC_RGB);
+        int prevDstRgb = GL11.glGetInteger(org.lwjgl.opengl.GL14C.GL_BLEND_DST_RGB);
+        int prevSrcAlpha = GL11.glGetInteger(org.lwjgl.opengl.GL14C.GL_BLEND_SRC_ALPHA);
+        int prevDstAlpha = GL11.glGetInteger(org.lwjgl.opengl.GL14C.GL_BLEND_DST_ALPHA);
+        boolean prevDepth = GL11.glIsEnabled(GL11.GL_DEPTH_TEST);
+        int prevDepthFunc = GL11.glGetInteger(GL11.GL_DEPTH_FUNC);
+        ShaderInstance prevShader = RenderSystem.getShader();
+        int prevTexture0 = RenderSystem.getShaderTexture(0);
+        float[] shaderColor = RenderSystem.getShaderColor();
+        float prevR = shaderColor[0];
+        float prevG = shaderColor[1];
+        float prevB = shaderColor[2];
+        float prevA = shaderColor[3];
+        try {
+            flushQueues();
+        } catch (Throwable failure) {
+            abortFrame();
+            throw failure;
+        } finally {
+            RenderSystem.blendFuncSeparate(prevSrcRgb, prevDstRgb, prevSrcAlpha, prevDstAlpha);
+            if (prevBlend) {
+                RenderSystem.enableBlend();
+            } else {
+                RenderSystem.disableBlend();
+            }
+            RenderSystem.depthFunc(prevDepthFunc);
+            if (prevDepth) {
+                RenderSystem.enableDepthTest();
+            } else {
+                RenderSystem.disableDepthTest();
+            }
+            // Avoid core-profile-invalid glIsEnabled(GL_TEXTURE_2D); flushQueues restores texture enabled.
+            RenderSystem.enableTexture();
+            RenderSystem.setShader(() -> prevShader);
+            RenderSystem.setShaderTexture(0, prevTexture0);
+            RenderSystem.setShaderColor(prevR, prevG, prevB, prevA);
+        }
+    }
 
+    private static void flushQueues() {
+        flushing = true;
         try {
             flushBarArt();
 
@@ -305,11 +433,12 @@ public final class VaultHudBatchingHelper {
             }
 
             if (pendingCount > 0) {
+                int count = pendingCount;
                 ItemRenderer itemRenderer = Minecraft.getInstance().getItemRenderer();
                 PoseStack modelViewStack = RenderSystem.getModelViewStack();
                 modelViewStack.pushPose();
                 try {
-                    for (int i = 0; i < pendingCount; i++) {
+                    for (int i = 0; i < count; i++) {
                         PendingDecoration d = PENDING_DECORATIONS.get(i);
                         modelViewStack.last().pose().load(d.modelView);
                         RenderSystem.applyModelViewMatrix();
@@ -317,6 +446,10 @@ public final class VaultHudBatchingHelper {
                         d.clearRefs();
                     }
                 } finally {
+                    for (int i = 0; i < count; i++) {
+                        PENDING_DECORATIONS.get(i).clearRefs();
+                    }
+                    pendingCount = 0;
                     modelViewStack.popPose();
                     RenderSystem.applyModelViewMatrix();
                 }
@@ -331,39 +464,82 @@ public final class VaultHudBatchingHelper {
                 textBatch.endBatch();
             }
         } finally {
-            for (int i = 0; i < pendingCount; i++) {
-                PENDING_DECORATIONS.get(i).clearRefs();
-            }
-            pendingCount = 0;
+            flushing = false;
+        }
+    }
 
-            if (barArtActive && barArtBuilder != null) {
-                barArtActive = false;
-                if (barArtBuilder.building()) {
-                    barArtBuilder.discard();
-                }
-            }
-            barArtAtlas = null;
+    public static void endFrame() {
+        if (!active) {
+            return;
+        }
+        try {
+            flushQueues();
+        } finally {
+            abortFrame();
+        }
+    }
 
-            if (usesBarActive && usesBarBuilder != null) {
-                usesBarActive = false;
-                if (usesBarBuilder.building()) {
-                    usesBarBuilder.discard();
-                }
-            }
-            if (unlitItemBatch != null && unlitItemBatch.hasActiveLayers()) {
-                unlitItemBatch.close();
-            }
-            if (litItemBatch != null && litItemBatch.hasActiveLayers()) {
-                litItemBatch.close();
-            }
-            if (textBatch != null && textBatch.hasActiveLayers()) {
-                textBatch.close();
-            }
+    /**
+     * Idempotently discards all queued Vault HUD batches without submitting geometry and resets
+     * frame flags. Safe to call after an interrupted render, on frame boundaries, or on world unload.
+     */
+    public static void abortFrame() {
+        active = false;
+        currentItemBatched = false;
+        flushing = false;
+        scratchInUse = false;
 
+        for (int i = 0; i < pendingCount; i++) {
+            PENDING_DECORATIONS.get(i).clearRefs();
+        }
+        pendingCount = 0;
+
+        barArtActive = false;
+        barArtAtlas = null;
+        barArtBuilder = safeDiscardBuilder(barArtBuilder);
+
+        usesBarActive = false;
+        usesBarBuilder = safeDiscardBuilder(usesBarBuilder);
+
+        safeCloseBatch(unlitItemBatch);
+        safeCloseBatch(litItemBatch);
+        safeCloseBatch(textBatch);
+
+        if (RenderSystem.isOnRenderThread()) {
             RenderSystem.enableBlend();
             RenderSystem.defaultBlendFunc();
             RenderSystem.enableTexture();
             RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
+        }
+    }
+
+    static BufferBuilder safeDiscardBuilder(BufferBuilder builder) {
+        if (builder == null) {
+            return null;
+        }
+        if (builder.building()) {
+            try {
+                builder.end();
+            } catch (RuntimeException ignored) {
+                // Failed flush may have left vertex state inconsistent.
+            }
+            try {
+                builder.discard();
+            } catch (RuntimeException ignored) {
+                // Builder will be dropped below if it is still marked building.
+            }
+        }
+        return builder.building() ? null : builder;
+    }
+
+    private static void safeCloseBatch(BatchableImmediate batch) {
+        if (batch == null || !batch.hasActiveLayers()) {
+            return;
+        }
+        try {
+            batch.close();
+        } catch (RuntimeException ignored) {
+            // Avoid masking the original HUD exception during abort cleanup.
         }
     }
 
@@ -402,11 +578,14 @@ public final class VaultHudBatchingHelper {
         RenderSystem.disableBlend();
         RenderSystem.setShader(GameRenderer::getPositionColorShader);
         RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
-        usesBarBuilder.end();
-        BufferUploader.end(usesBarBuilder);
-        RenderSystem.enableBlend();
-        RenderSystem.enableTexture();
-        RenderSystem.enableDepthTest();
+        try {
+            usesBarBuilder.end();
+            BufferUploader.end(usesBarBuilder);
+        } finally {
+            RenderSystem.enableBlend();
+            RenderSystem.enableTexture();
+            RenderSystem.enableDepthTest();
+        }
     }
 
     private static final class PendingDecoration {

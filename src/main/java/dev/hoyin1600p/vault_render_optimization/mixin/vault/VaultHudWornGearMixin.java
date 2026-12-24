@@ -1,8 +1,11 @@
 package dev.hoyin1600p.vault_render_optimization.mixin.vault;
 
 import com.mojang.blaze3d.systems.RenderSystem;
+import dev.hoyin1600p.vault_render_optimization.client.hud.VaultHudCacheCleanup;
 import dev.hoyin1600p.vault_render_optimization.config.ClientOptimizationConfig;
+import java.lang.ref.WeakReference;
 import java.util.IdentityHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -28,28 +31,57 @@ public abstract class VaultHudWornGearMixin {
     private static final IdentityHashMap<ItemStack, Integer> VRO$USES_CACHE = new IdentityHashMap<>(16);
 
     @Unique
+    private static final AtomicBoolean VRO$CLEANUP_REGISTERED = new AtomicBoolean();
+
+    @Unique
     private static int vro$cachedTick = Integer.MIN_VALUE;
 
     @Unique
-    private static Player vro$cachedPlayer;
+    private static WeakReference<Player> vro$cachedPlayer = new WeakReference<>(null);
+
+    @Unique
+    private static void vro$ensureCleanupRegistered() {
+        if (VRO$CLEANUP_REGISTERED.compareAndSet(false, true)) {
+            VaultHudCacheCleanup.register(VaultHudWornGearMixin::vro$clearCache);
+        }
+    }
+
+    @Unique
+    private static void vro$clearCache() {
+        if (!VRO$SHARE_CACHE.isEmpty()) {
+            VRO$SHARE_CACHE.clear();
+        }
+        if (!VRO$USES_CACHE.isEmpty()) {
+            VRO$USES_CACHE.clear();
+        }
+        vro$cachedTick = Integer.MIN_VALUE;
+        if (vro$cachedPlayer.get() != null) {
+            vro$cachedPlayer = new WeakReference<>(null);
+        }
+    }
 
     @Unique
     private static boolean vro$syncTick() {
+        vro$ensureCleanupRegistered();
         if (!ClientOptimizationConfig.optimizationsEnabled()
                 || !ClientOptimizationConfig.vaultHudDataCaches
                 || !RenderSystem.isOnRenderThread()) {
+            if (RenderSystem.isOnRenderThread()) {
+                vro$clearCache();
+            }
             return false;
         }
         Player player = Minecraft.getInstance().player;
         if (player == null) {
+            vro$clearCache();
             return false;
         }
         int tick = player.tickCount;
-        if (tick != vro$cachedTick || player != vro$cachedPlayer) {
+        if (tick != vro$cachedTick || player != vro$cachedPlayer.get()) {
             VRO$SHARE_CACHE.clear();
             VRO$USES_CACHE.clear();
             vro$cachedTick = tick;
-            vro$cachedPlayer = player;
+            vro$cachedPlayer = new WeakReference<>(player);
         }
         return true;
     }

@@ -202,4 +202,51 @@ class GpuEntityAuditTest {
         assertEquals(RENDER_DESC, GpuEntityAudit.MODEL_PART_RENDER.descriptor());
         assertEquals(COMPILE_DESC, GpuEntityAudit.CUBE_COMPILE.descriptor());
     }
+
+    @Test
+    void rubidiumOverwriteIsRefusedWhileEmbeddiumIsAccepted() {
+        String sodiumItem = "me.jellysquid.mods.sodium.mixin.features.item.MixinItemRenderer";
+        String embeddiumItem = "org.embeddedt.embeddium.impl.mixin.features.item.MixinItemRenderer";
+        String vroItemMixin = "dev.hoyin1600p.vault_render_optimization.mixin.entitygpu.ItemRendererGpuMixin";
+
+        assertFalse(GpuEntityAudit.isEmbeddiumOverwrite(sodiumItem, false));
+        assertTrue(GpuEntityAudit.isEmbeddiumOverwrite(sodiumItem, true));
+        assertTrue(GpuEntityAudit.isEmbeddiumOverwrite(embeddiumItem, false));
+
+        ClassNode itemNode = syntheticWriterClass(GpuEntityAudit.ITEM_RENDERER, GpuEntityAudit.ITEM_QUAD_LIST,
+                sodiumItem, vroItemMixin);
+        String rubidiumBlocker = GpuEntityAudit.itemWriter(itemNode, vroItemMixin, false);
+        assertNotNull(rubidiumBlocker);
+        assertTrue(rubidiumBlocker.contains("Rubidium"), rubidiumBlocker);
+        assertNull(GpuEntityAudit.itemWriter());
+
+        assertNull(GpuEntityAudit.itemWriter(itemNode, vroItemMixin, true));
+        assertEquals(ItemWriter.EMBEDDIUM, GpuEntityAudit.itemWriter());
+
+        String sodiumBlock = "me.jellysquid.mods.sodium.mixin.features.block.MixinBlockModelRenderer";
+        String vroBlockMixin = "dev.hoyin1600p.vault_render_optimization.mixin.entitygpu.ModelBlockRendererGpuMixin";
+        ClassNode blockNode = syntheticWriterClass(GpuEntityAudit.MODEL_BLOCK_RENDERER,
+                GpuEntityAudit.BLOCK_RENDER_MODEL, sodiumBlock, vroBlockMixin);
+        String blockBlocker = GpuEntityAudit.blockModelWriter(blockNode, vroBlockMixin, false);
+        assertNotNull(blockBlocker);
+        assertTrue(blockBlocker.contains("Rubidium"), blockBlocker);
+        assertNull(GpuEntityAudit.blockModelWriter());
+
+        assertNull(GpuEntityAudit.blockModelWriter(blockNode, vroBlockMixin, true));
+        assertEquals(ItemWriter.EMBEDDIUM, GpuEntityAudit.blockModelWriter());
+    }
+
+    private static ClassNode syntheticWriterClass(String internalName, GpuEntityAudit.Target target,
+                                                  String overwriteMixin, String vroMixin) {
+        ClassNode node = new ClassNode();
+        node.name = internalName;
+        MethodNode method = new MethodNode(Opcodes.ACC_PUBLIC, target.names().get(0), target.descriptor(), null, null);
+        AnnotationNode overwrite = new AnnotationNode(GpuEntityAudit.MIXIN_MERGED);
+        overwrite.values = new ArrayList<>(List.of("mixin", overwriteMixin, "priority", 1000));
+        method.visibleAnnotations = new ArrayList<>(List.of(overwrite));
+        node.methods.add(method);
+        MethodNode vroHandler = merged(node, "handler$vro", HANDLER_DESC, vroMixin);
+        callFromHead(node, method, vroHandler);
+        return node;
+    }
 }

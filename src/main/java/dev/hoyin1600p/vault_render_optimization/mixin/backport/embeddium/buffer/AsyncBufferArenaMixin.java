@@ -23,6 +23,7 @@ public abstract class AsyncBufferArenaMixin {
     @Shadow private int used;
     @Unique private int vro$requestedElements;
     @Unique private int vro$growthIncrement;
+    @Unique private int vro$alignment;
 
     @Inject(method = "ensureCapacity", at = @At("HEAD"), require = 1)
     private void vro$captureRequestedElements(
@@ -32,10 +33,12 @@ public abstract class AsyncBufferArenaMixin {
     ) {
         this.vro$requestedElements = requestedElements;
         if (this.vro$growthIncrement == 0) {
+            this.vro$alignment = AsyncArenaGrowthPolicy.inferAlignment(this.capacity);
             this.vro$growthIncrement = AsyncArenaGrowthPolicy.fixedGrowthIncrement(
                     this.capacity,
                     ClientOptimizationConfig.asyncArenaGrowthDivisor,
-                    ClientOptimizationConfig.asyncArenaMaxHeadroomMib
+                    ClientOptimizationConfig.asyncArenaMaxHeadroomMib,
+                    this.vro$alignment
             );
         }
     }
@@ -54,7 +57,8 @@ public abstract class AsyncBufferArenaMixin {
                 this.capacity,
                 this.used,
                 this.vro$requestedElements,
-                this.vro$growthIncrement
+                this.vro$growthIncrement,
+                this.vro$alignment
         );
     }
 }

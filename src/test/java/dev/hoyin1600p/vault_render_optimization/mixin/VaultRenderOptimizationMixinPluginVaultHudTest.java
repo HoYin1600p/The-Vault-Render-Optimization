@@ -53,4 +53,12 @@ class VaultRenderOptimizationMixinPluginVaultHudTest {
         assertTrue(mixinJson.contains("\"vault." + VaultInventoryHudHelperTarget.NINE_ARG_MIXIN + "\""));
         assertTrue(mixinJson.contains("\"vault." + VaultInventoryHudHelperTarget.TEN_ARG_MIXIN + "\""));
     }
+
+    @Test
+    void mixinConfigRegistersVaultHudFlushMixins() throws Exception {
+        String mixinJson = Files.readString(Path.of("src/main/resources/mixins.vault_render_optimization.json"));
+        assertTrue(mixinJson.contains("\"vault.VaultHudGuiFlushMixin\""));
+        assertTrue(mixinJson.contains("\"vault.VaultHudScissorFlushMixin\""));
+        assertTrue(mixinJson.contains("\"vault.VaultHudScreenDrawFlushMixin\""));
+    }
 }

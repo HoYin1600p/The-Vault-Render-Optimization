@@ -33,7 +33,8 @@ public final class LimitedBarrelFillRenderer {
             PoseStack poseStack,
             MultiBufferSource bufferSource,
             int packedLight,
-            int packedOverlay
+            int packedOverlay,
+            boolean holdsToolInToggleFillLevelDisplay
     ) {
         List<Float> fillLevels = barrel.getSlotFillLevels();
         int slots = fillLevels.size();
@@ -41,7 +42,7 @@ public final class LimitedBarrelFillRenderer {
             return;
         }
 
-        boolean translucent = !barrel.shouldShowFillLevels();
+        boolean translucent = !barrel.shouldShowFillLevels() && holdsToolInToggleFillLevelDisplay;
         VertexConsumer consumer;
         if (translucent) {
             TextureAtlasSprite sprite = LimitedBarrelRenderer.FILL_INDICATORS_TEXTURE.sprite();

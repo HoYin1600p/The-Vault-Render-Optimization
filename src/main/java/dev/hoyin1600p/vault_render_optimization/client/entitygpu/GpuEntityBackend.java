@@ -17,6 +17,7 @@ import org.lwjgl.opengl.GL15C;
 import org.lwjgl.opengl.GL20C;
 import org.lwjgl.opengl.GL30C;
 import org.lwjgl.opengl.GL31C;
+import org.lwjgl.opengl.GL32C;
 import org.lwjgl.opengl.GL42C;
 import org.lwjgl.opengl.GL43C;
 import org.lwjgl.system.MemoryUtil;
@@ -69,6 +70,10 @@ public final class GpuEntityBackend {
     private long instanceCapacity;
     private long ringHead;
     private long ringAlignment = 256;
+    private static final int SAVED_SSBO_SLOTS = 3;
+    private final int[] savedSsboBuffers = new int[SAVED_SSBO_SLOTS];
+    private final long[] savedSsboOffsets = new long[SAVED_SSBO_SLOTS];
+    private final long[] savedSsboSizes = new long[SAVED_SSBO_SLOTS];
     private IntBuffer staging = MemoryUtil.memAllocInt(InstanceRecord.WORDS * 256);
     private boolean closed;
 
@@ -407,32 +412,45 @@ public final class GpuEntityBackend {
         int countLocation = items ? (iris ? itemIrisCountLocation : itemCountLocation)
                 : (iris ? irisCountLocation : instanceCountLocation);
         long bytes = (long) count * InstanceRecord.WORDS * 4;
+        boolean preserveSsbos = OculusShaderPackProbe.shaderPackActive();
+        int prevGenericSsbo = preserveSsbos ? GL11C.glGetInteger(GL43C.GL_SHADER_STORAGE_BUFFER_BINDING) : 0;
         GL15C.glBindBuffer(GL43C.GL_SHADER_STORAGE_BUFFER, instanceBuffer);
-        if (bytes > instanceCapacity) {
-            while (instanceCapacity < bytes) instanceCapacity *= 2;
-            GL15C.glBufferData(GL43C.GL_SHADER_STORAGE_BUFFER, instanceCapacity, GL15C.GL_STREAM_DRAW);
-            ringHead = 0;
-        } else if (ringHead + bytes > instanceCapacity) {
-            // Orphan on wrap: earlier regions may still be read by in-flight dispatches.
-            GL15C.glBufferData(GL43C.GL_SHADER_STORAGE_BUFFER, instanceCapacity, GL15C.GL_STREAM_DRAW);
-            ringHead = 0;
-        }
-        records.position(0).limit(count * InstanceRecord.WORDS);
-        GL15C.glBufferSubData(GL43C.GL_SHADER_STORAGE_BUFFER, ringHead, records);
+        try {
+            if (bytes > instanceCapacity) {
+                while (instanceCapacity < bytes) instanceCapacity *= 2;
+                GL15C.glBufferData(GL43C.GL_SHADER_STORAGE_BUFFER, instanceCapacity, GL15C.GL_STREAM_DRAW);
+                ringHead = 0;
+            } else if (ringHead + bytes > instanceCapacity) {
+                // Orphan on wrap: earlier regions may still be read by in-flight dispatches.
+                GL15C.glBufferData(GL43C.GL_SHADER_STORAGE_BUFFER, instanceCapacity, GL15C.GL_STREAM_DRAW);
+                ringHead = 0;
+            }
+            records.position(0).limit(count * InstanceRecord.WORDS);
+            GL15C.glBufferSubData(GL43C.GL_SHADER_STORAGE_BUFFER, ringHead, records);
 
-        GL20C.glUseProgram(selected);
-        GL30C.glBindBufferBase(GL43C.GL_SHADER_STORAGE_BUFFER, 0, meshBuffer);
-        GL30C.glBindBufferRange(GL43C.GL_SHADER_STORAGE_BUFFER, 1, instanceBuffer, ringHead, bytes);
-        GL30C.glBindBufferBase(GL43C.GL_SHADER_STORAGE_BUFFER, 2, outputBuffer);
-        GL30C.glUniform1ui(countLocation, count);
-        for (int base = 0; base < count; base += maxGroups) {
-            GL30C.glUniform1ui(baseLocation, base);
-            GL43C.glDispatchCompute(Math.min(maxGroups, count - base), 1, 1);
+            if (preserveSsbos) saveSsboBindings();
+            try {
+                GL20C.glUseProgram(selected);
+                GL30C.glBindBufferBase(GL43C.GL_SHADER_STORAGE_BUFFER, 0, meshBuffer);
+                GL30C.glBindBufferRange(GL43C.GL_SHADER_STORAGE_BUFFER, 1, instanceBuffer, ringHead, bytes);
+                GL30C.glBindBufferBase(GL43C.GL_SHADER_STORAGE_BUFFER, 2, outputBuffer);
+                GL30C.glUniform1ui(countLocation, count);
+                for (int base = 0; base < count; base += maxGroups) {
+                    GL30C.glUniform1ui(baseLocation, base);
+                    GL43C.glDispatchCompute(Math.min(maxGroups, count - base), 1, 1);
+                }
+                ringHead = (ringHead + bytes + ringAlignment - 1) / ringAlignment * ringAlignment;
+                GL42C.glMemoryBarrier(readback
+                        ? GL42C.GL_VERTEX_ATTRIB_ARRAY_BARRIER_BIT | GL42C.GL_BUFFER_UPDATE_BARRIER_BIT
+                        : GL42C.GL_VERTEX_ATTRIB_ARRAY_BARRIER_BIT);
+            } finally {
+                if (preserveSsbos) restoreSsboBindings();
+            }
+        } finally {
+            if (preserveSsbos) {
+                GL15C.glBindBuffer(GL43C.GL_SHADER_STORAGE_BUFFER, prevGenericSsbo);
+            }
         }
-        ringHead = (ringHead + bytes + ringAlignment - 1) / ringAlignment * ringAlignment;
-        GL42C.glMemoryBarrier(readback
-                ? GL42C.GL_VERTEX_ATTRIB_ARRAY_BARRIER_BIT | GL42C.GL_BUFFER_UPDATE_BARRIER_BIT
-                : GL42C.GL_VERTEX_ATTRIB_ARRAY_BARRIER_BIT);
     }
 
     /** Expands every particle record of {@code batch} into {@code vertexBuffer} (already uploaded by vanilla). */
@@ -448,33 +466,67 @@ public final class GpuEntityBackend {
     /** Particle records into the same instance ring, one thread per particle. */
     void runParticles(IntBuffer records, int count, float[] camera, int outputBuffer, int maxGroups, boolean readback) {
         long bytes = (long) count * ParticleRecord.WORDS * 4;
+        boolean preserveSsbos = OculusShaderPackProbe.shaderPackActive();
+        int prevGenericSsbo = preserveSsbos ? GL11C.glGetInteger(GL43C.GL_SHADER_STORAGE_BUFFER_BINDING) : 0;
         GL15C.glBindBuffer(GL43C.GL_SHADER_STORAGE_BUFFER, instanceBuffer);
-        if (bytes > instanceCapacity) {
-            while (instanceCapacity < bytes) instanceCapacity *= 2;
-            GL15C.glBufferData(GL43C.GL_SHADER_STORAGE_BUFFER, instanceCapacity, GL15C.GL_STREAM_DRAW);
-            ringHead = 0;
-        } else if (ringHead + bytes > instanceCapacity) {
-            GL15C.glBufferData(GL43C.GL_SHADER_STORAGE_BUFFER, instanceCapacity, GL15C.GL_STREAM_DRAW);
-            ringHead = 0;
+        try {
+            if (bytes > instanceCapacity) {
+                while (instanceCapacity < bytes) instanceCapacity *= 2;
+                GL15C.glBufferData(GL43C.GL_SHADER_STORAGE_BUFFER, instanceCapacity, GL15C.GL_STREAM_DRAW);
+                ringHead = 0;
+            } else if (ringHead + bytes > instanceCapacity) {
+                GL15C.glBufferData(GL43C.GL_SHADER_STORAGE_BUFFER, instanceCapacity, GL15C.GL_STREAM_DRAW);
+                ringHead = 0;
+            }
+            records.position(0).limit(count * ParticleRecord.WORDS);
+            GL15C.glBufferSubData(GL43C.GL_SHADER_STORAGE_BUFFER, ringHead, records);
+            if (preserveSsbos) saveSsboBindings();
+            try {
+                GL20C.glUseProgram(particleProgram);
+                GL30C.glBindBufferRange(GL43C.GL_SHADER_STORAGE_BUFFER, 1, instanceBuffer, ringHead, bytes);
+                GL30C.glBindBufferBase(GL43C.GL_SHADER_STORAGE_BUFFER, 2, outputBuffer);
+                GL30C.glUniform1ui(particleCountLocation, count);
+                GL20C.glUniform3f(cameraLeftLocation, camera[0], camera[1], camera[2]);
+                GL20C.glUniform3f(cameraUpLocation, camera[3], camera[4], camera[5]);
+                int perDispatch = maxGroups * WORK_GROUP_SIZE;
+                for (int base = 0; base < count; base += perDispatch) {
+                    GL30C.glUniform1ui(particleBaseLocation, base);
+                    int groups = (Math.min(perDispatch, count - base) + WORK_GROUP_SIZE - 1) / WORK_GROUP_SIZE;
+                    GL43C.glDispatchCompute(groups, 1, 1);
+                }
+                ringHead = (ringHead + bytes + ringAlignment - 1) / ringAlignment * ringAlignment;
+                GL42C.glMemoryBarrier(readback
+                        ? GL42C.GL_VERTEX_ATTRIB_ARRAY_BARRIER_BIT | GL42C.GL_BUFFER_UPDATE_BARRIER_BIT
+                        : GL42C.GL_VERTEX_ATTRIB_ARRAY_BARRIER_BIT);
+            } finally {
+                if (preserveSsbos) restoreSsboBindings();
+            }
+        } finally {
+            if (preserveSsbos) {
+                GL15C.glBindBuffer(GL43C.GL_SHADER_STORAGE_BUFFER, prevGenericSsbo);
+            }
         }
-        records.position(0).limit(count * ParticleRecord.WORDS);
-        GL15C.glBufferSubData(GL43C.GL_SHADER_STORAGE_BUFFER, ringHead, records);
-        GL20C.glUseProgram(particleProgram);
-        GL30C.glBindBufferRange(GL43C.GL_SHADER_STORAGE_BUFFER, 1, instanceBuffer, ringHead, bytes);
-        GL30C.glBindBufferBase(GL43C.GL_SHADER_STORAGE_BUFFER, 2, outputBuffer);
-        GL30C.glUniform1ui(particleCountLocation, count);
-        GL20C.glUniform3f(cameraLeftLocation, camera[0], camera[1], camera[2]);
-        GL20C.glUniform3f(cameraUpLocation, camera[3], camera[4], camera[5]);
-        int perDispatch = maxGroups * WORK_GROUP_SIZE;
-        for (int base = 0; base < count; base += perDispatch) {
-            GL30C.glUniform1ui(particleBaseLocation, base);
-            int groups = (Math.min(perDispatch, count - base) + WORK_GROUP_SIZE - 1) / WORK_GROUP_SIZE;
-            GL43C.glDispatchCompute(groups, 1, 1);
+    }
+
+    private void saveSsboBindings() {
+        for (int i = 0; i < SAVED_SSBO_SLOTS; i++) {
+            savedSsboBuffers[i] = GL30C.glGetIntegeri(GL43C.GL_SHADER_STORAGE_BUFFER_BINDING, i);
+            savedSsboOffsets[i] = GL32C.glGetInteger64i(GL43C.GL_SHADER_STORAGE_BUFFER_START, i);
+            savedSsboSizes[i] = GL32C.glGetInteger64i(GL43C.GL_SHADER_STORAGE_BUFFER_SIZE, i);
         }
-        ringHead = (ringHead + bytes + ringAlignment - 1) / ringAlignment * ringAlignment;
-        GL42C.glMemoryBarrier(readback
-                ? GL42C.GL_VERTEX_ATTRIB_ARRAY_BARRIER_BIT | GL42C.GL_BUFFER_UPDATE_BARRIER_BIT
-                : GL42C.GL_VERTEX_ATTRIB_ARRAY_BARRIER_BIT);
+    }
+
+    private void restoreSsboBindings() {
+        for (int i = 0; i < SAVED_SSBO_SLOTS; i++) {
+            int buffer = savedSsboBuffers[i];
+            long offset = savedSsboOffsets[i];
+            long size = savedSsboSizes[i];
+            if (buffer != 0 && size > 0L) {
+                GL30C.glBindBufferRange(GL43C.GL_SHADER_STORAGE_BUFFER, i, buffer, offset, size);
+            } else {
+                GL30C.glBindBufferBase(GL43C.GL_SHADER_STORAGE_BUFFER, i, buffer);
+            }
+        }
     }
 
     IntBuffer stage(int[] words, int count) {

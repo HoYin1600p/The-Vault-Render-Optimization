@@ -37,7 +37,6 @@ public final class FlywheelBackendManager {
             return;
         }
         try {
-            Backend.refresh();
             Backend.reloadWorldRenderers();
             VaultRenderOptimization.LOGGER.info(
                     desired ? "Flywheel instancing turned on for this session (the pack's setting is OFF); now {}"

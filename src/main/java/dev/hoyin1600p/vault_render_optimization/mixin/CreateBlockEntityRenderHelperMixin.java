@@ -23,6 +23,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.phys.AABB;
+import net.minecraftforge.common.extensions.IForgeBlockEntity;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -77,7 +78,18 @@ public abstract class CreateBlockEntityRenderHelperMixin {
                     && lightTransform != null
                     && !renderer.shouldRenderOffScreen(blockEntity)) {
                 AABB localBounds = new AABB(localPos).inflate(1.5);
-                boolean visible = CreateRenderContext.isVisible(localBounds, lightTransform);
+                boolean infiniteBounds = false;
+                try {
+                    AABB beBounds = blockEntity.getRenderBoundingBox();
+                    if (beBounds == IForgeBlockEntity.INFINITE_EXTENT_AABB) {
+                        infiniteBounds = true;
+                    } else if (beBounds != null) {
+                        localBounds = localBounds.minmax(beBounds);
+                    }
+                } catch (RuntimeException ignored) {
+                    // Keep the conservative local box if a block entity expects a live level.
+                }
+                boolean visible = infiniteBounds || CreateRenderContext.isVisible(localBounds, lightTransform);
                 CreateRenderContext.recordBlockEntity(!visible);
                 if (!visible) {
                     continue;

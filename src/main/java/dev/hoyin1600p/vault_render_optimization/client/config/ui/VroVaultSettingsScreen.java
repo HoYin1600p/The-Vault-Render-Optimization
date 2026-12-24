@@ -46,6 +46,7 @@ public final class VroVaultSettingsScreen extends Screen {
     private static final int SCROLLBAR_WIDTH = 7;
     private static final int SIDEBAR_WIDTH = 156;
     private static final int TAB_HEIGHT = 24;
+    private static final int MIN_TAB_HEIGHT = 18;
     private static final int TAB_GAP = 3;
     private static final int CONTROL_WIDTH = 136;
     private static final int CONTROL_HEIGHT = 18;
@@ -61,6 +62,7 @@ public final class VroVaultSettingsScreen extends Screen {
 
     private EditBox searchBox;
     private double scrollOffset;
+    private double sidebarScrollOffset;
     private int contentHeight;
     private boolean draggingScrollbar;
     private Setting draggingSlider;
@@ -146,10 +148,10 @@ public final class VroVaultSettingsScreen extends Screen {
     @Override
     protected void init() {
         textCache.clear();
-        panelX = 12;
-        panelY = 10;
-        panelW = Math.max(460, this.width - 24);
-        panelH = Math.max(260, this.height - 20);
+        panelX = Math.max(4, Math.min(12, (this.width - Math.min(this.width - 8, Math.max(460, this.width - 24))) / 2));
+        panelW = Math.min(this.width - 8, Math.max(460, this.width - 24));
+        panelY = Math.max(4, Math.min(10, (this.height - Math.min(this.height - 8, Math.max(260, this.height - 20))) / 2));
+        panelH = Math.min(this.height - 8, Math.max(260, this.height - 20));
 
         searchBoxW = Math.min(220, Math.max(130, panelW / 4));
         searchClearX = panelX + panelW - 10 - 16;
@@ -193,6 +195,7 @@ public final class VroVaultSettingsScreen extends Screen {
         listH = bodyH;
         scrollBarX = listX + listW + 4;
         footerY = panelY + panelH - 28;
+        sidebarScrollOffset = Mth.clamp(sidebarScrollOffset, 0, maxSidebarScroll());
 
         rebuildFooterButtons();
         rebuildRows();
@@ -202,7 +205,10 @@ public final class VroVaultSettingsScreen extends Screen {
         footerButtons.clear();
         String defaultsLabel = new TranslatableComponent("vro.config.button.default").getString();
         String experimentalLabel = new TranslatableComponent("vro.config.button.experimental").getString();
-        String benchmarkLabel = new TranslatableComponent("vro.config.button.gpu_benchmark").getString();
+        String benchmarkLabel = new TranslatableComponent(
+                BenchmarkFrameHook.isRunning()
+                        ? "vro.config.button.gpu_benchmark_cancel"
+                        : "vro.config.button.gpu_benchmark").getString();
         String bugLabel = new TranslatableComponent("vro.config.button.report_bug").getString();
         String cancelLabel = new TranslatableComponent("gui.cancel").getString();
         String saveLabel = new TranslatableComponent("vro.config.button.save_close").getString();
@@ -440,6 +446,21 @@ public final class VroVaultSettingsScreen extends Screen {
         return Math.max(0, contentHeight - listH);
     }
 
+    private int sidebarTabHeight() {
+        int count = Category.values().length;
+        int avail = Math.max(1, sidebarH - 12 - (count - 1) * TAB_GAP);
+        return Mth.clamp(avail / count, MIN_TAB_HEIGHT, TAB_HEIGHT);
+    }
+
+    private int sidebarContentHeight() {
+        int count = Category.values().length;
+        return 12 + count * sidebarTabHeight() + (count - 1) * TAB_GAP;
+    }
+
+    private double maxSidebarScroll() {
+        return Math.max(0, sidebarContentHeight() - sidebarH);
+    }
+
     @Override
     public void tick() {
         super.tick();
@@ -554,44 +575,64 @@ public final class VroVaultSettingsScreen extends Screen {
         VaultUiTheme.drawInsetPanel(pose, sidebarX, sidebarY, SIDEBAR_WIDTH, sidebarH, p);
         Map<Category, Integer> dirtyCounts = state.dirtyCountsByCategory();
 
-        int y = sidebarY + 6;
-        for (Category category : Category.values()) {
-            int tx = sidebarX + 5;
-            int tw = SIDEBAR_WIDTH - 10;
-            boolean active = !state.isSearching() && state.activeCategory() == category;
-            boolean hovered = VaultDialogs.hit(mouseX, mouseY, tx, y, tw, TAB_HEIGHT);
-            int bg = active ? p.panelArgb() : (hovered ? p.tabHoverArgb() : p.tabInactiveArgb());
-            fill(pose, tx, y, tx + tw, y + TAB_HEIGHT, p.outlineArgb());
-            fill(pose, tx + 1, y + 1, tx + tw - 1, y + TAB_HEIGHT - 1, bg);
-            if (active) {
-                fill(pose, tx + 1, y + 1, tx + 4, y + TAB_HEIGHT - 1, VaultUiTheme.opaque(p.sectionAccentRgb()));
-            }
-            String label = new TranslatableComponent(category.translationKey()).getString();
-            int dirtyInCat = dirtyCounts.getOrDefault(category, 0);
-            int maxLabelW = tw - (dirtyInCat > 0 ? 22 : 12);
-            String trimmed = font.plainSubstrByWidth(label, maxLabelW);
-            int labelColor = active ? (p.light() ? p.titleTextRgb() : p.sectionAccentRgb()) : p.labelRgb();
-            int ly = y + (TAB_HEIGHT - 8) / 2;
-            if (p.light()) {
-                font.draw(pose, trimmed, tx + 8, ly, labelColor);
-            } else {
-                font.drawShadow(pose, trimmed, tx + 8, ly, labelColor);
-            }
-            if (dirtyInCat > 0) {
-                String badge = "*" + dirtyInCat;
-                int bx = tx + tw - font.width(badge) - 5;
-                if (p.light()) {
-                    font.draw(pose, badge, bx, ly, p.changedAccentRgb());
-                } else {
-                    font.drawShadow(pose, badge, bx, ly, p.changedAccentRgb());
+        int tabH = sidebarTabHeight();
+        int stride = tabH + TAB_GAP;
+        sidebarScrollOffset = Mth.clamp(sidebarScrollOffset, 0, maxSidebarScroll());
+        int scrollPx = (int) Math.round(sidebarScrollOffset);
+        boolean mouseInSidebar = VaultDialogs.hit(mouseX, mouseY, sidebarX, sidebarY, SIDEBAR_WIDTH, sidebarH);
+
+        Window window = minecraft.getWindow();
+        double scale = window.getGuiScale();
+        int sx = (int) Math.floor((sidebarX + 2) * scale);
+        int sy = (int) Math.floor(window.getHeight() - (sidebarY + sidebarH - 2) * scale);
+        int sw = Math.max(0, (int) Math.ceil((SIDEBAR_WIDTH - 4) * scale));
+        int sh = Math.max(0, (int) Math.ceil((sidebarH - 4) * scale));
+
+        int y = sidebarY + 6 - scrollPx;
+        RenderSystem.enableScissor(sx, sy, sw, sh);
+        try {
+            for (Category category : Category.values()) {
+                if (y + tabH >= sidebarY && y <= sidebarY + sidebarH) {
+                    int tx = sidebarX + 5;
+                    int tw = SIDEBAR_WIDTH - 10;
+                    boolean active = !state.isSearching() && state.activeCategory() == category;
+                    boolean hovered = mouseInSidebar && VaultDialogs.hit(mouseX, mouseY, tx, y, tw, tabH);
+                    int bg = active ? p.panelArgb() : (hovered ? p.tabHoverArgb() : p.tabInactiveArgb());
+                    fill(pose, tx, y, tx + tw, y + tabH, p.outlineArgb());
+                    fill(pose, tx + 1, y + 1, tx + tw - 1, y + tabH - 1, bg);
+                    if (active) {
+                        fill(pose, tx + 1, y + 1, tx + 4, y + tabH - 1, VaultUiTheme.opaque(p.sectionAccentRgb()));
+                    }
+                    String label = new TranslatableComponent(category.translationKey()).getString();
+                    int dirtyInCat = dirtyCounts.getOrDefault(category, 0);
+                    int maxLabelW = tw - (dirtyInCat > 0 ? 22 : 12);
+                    String trimmed = font.plainSubstrByWidth(label, maxLabelW);
+                    int labelColor = active ? (p.light() ? p.titleTextRgb() : p.sectionAccentRgb()) : p.labelRgb();
+                    int ly = y + (tabH - 8) / 2;
+                    if (p.light()) {
+                        font.draw(pose, trimmed, tx + 8, ly, labelColor);
+                    } else {
+                        font.drawShadow(pose, trimmed, tx + 8, ly, labelColor);
+                    }
+                    if (dirtyInCat > 0) {
+                        String badge = "*" + dirtyInCat;
+                        int bx = tx + tw - font.width(badge) - 5;
+                        if (p.light()) {
+                            font.draw(pose, badge, bx, ly, p.changedAccentRgb());
+                        } else {
+                            font.drawShadow(pose, badge, bx, ly, p.changedAccentRgb());
+                        }
+                    }
                 }
+                y += stride;
             }
-            y += TAB_HEIGHT + TAB_GAP;
+        } finally {
+            RenderSystem.disableScissor();
         }
 
         // Compact legend at the bottom of the sidebar if there is room.
         int legendY = sidebarY + sidebarH - 42;
-        if (legendY > y + 8) {
+        if (maxSidebarScroll() <= 0 && legendY > y + 8) {
             fill(pose, sidebarX + 8, legendY - 5, sidebarX + SIDEBAR_WIDTH - 8, legendY - 4, p.ruleArgb());
             String l1 = new TranslatableComponent("vro.config.legend.modified").getString();
             String l2 = new TranslatableComponent("vro.config.legend.restart").getString();
@@ -771,7 +812,10 @@ public final class VroVaultSettingsScreen extends Screen {
         int by = cardY + row.controlY();
         boolean overBtn = mouseInList && VaultDialogs.hit(mouseX, mouseY, bx, by, CONTROL_WIDTH, CONTROL_HEIGHT);
         String btnLabel = row.kind() == RowKind.ACTION_BENCHMARK
-                ? new TranslatableComponent("vro.config.button.gpu_benchmark").getString()
+                ? new TranslatableComponent(
+                        BenchmarkFrameHook.isRunning()
+                                ? "vro.config.button.gpu_benchmark_cancel"
+                                : "vro.config.button.gpu_benchmark").getString()
                 : new TranslatableComponent("vro.config.button.report_bug").getString();
         VaultUiTheme.drawVaultButton(pose, font, bx, by, CONTROL_WIDTH, CONTROL_HEIGHT, btnLabel, overBtn, false, p);
 
@@ -893,6 +937,12 @@ public final class VroVaultSettingsScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
+        if (VaultDialogs.hit(mouseX, mouseY, sidebarX, sidebarY, SIDEBAR_WIDTH, sidebarH)
+                && maxSidebarScroll() > 0) {
+            clearNumericFocus();
+            sidebarScrollOffset = Mth.clamp(sidebarScrollOffset - delta * 22.0, 0, maxSidebarScroll());
+            return true;
+        }
         if (VaultDialogs.hit(mouseX, mouseY, listX, listY, listW + SCROLLBAR_WIDTH + 6, listH)) {
             clearNumericFocus();
             scrollOffset = Mth.clamp(scrollOffset - delta * 26.0, 0, maxScroll());
@@ -1012,9 +1062,12 @@ public final class VroVaultSettingsScreen extends Screen {
         // Sidebar category tabs.
         if (button == 0 && VaultDialogs.hit(mouseX, mouseY, sidebarX, sidebarY, SIDEBAR_WIDTH, sidebarH)) {
             clearNumericFocus();
-            int y = sidebarY + 6;
+            int tabH = sidebarTabHeight();
+            int stride = tabH + TAB_GAP;
+            int y = sidebarY + 6 - (int) Math.round(sidebarScrollOffset);
             for (Category category : Category.values()) {
-                if (VaultDialogs.hit(mouseX, mouseY, sidebarX + 5, y, SIDEBAR_WIDTH - 10, TAB_HEIGHT)) {
+                if (y + tabH >= sidebarY && y <= sidebarY + sidebarH
+                        && VaultDialogs.hit(mouseX, mouseY, sidebarX + 5, y, SIDEBAR_WIDTH - 10, tabH)) {
                     VaultDialogs.playClick();
                     if (state.isSearching()) {
                         searchBox.setValue("");
@@ -1024,7 +1077,7 @@ public final class VroVaultSettingsScreen extends Screen {
                     rebuildRows();
                     return true;
                 }
-                y += TAB_HEIGHT + TAB_GAP;
+                y += stride;
             }
         }
 
@@ -1323,12 +1376,16 @@ public final class VroVaultSettingsScreen extends Screen {
             minecraft.setScreen(parent);
             return;
         }
-        List<Setting> restart = ConfigSettingStore.apply(state.changedValues());
+        ConfigSettingStore.SaveResult result = ConfigSettingStore.applyWithResult(state.changedValues());
+        if (!result.success()) {
+            showSaveFailed(result, this);
+            return;
+        }
         state.markSaved(ConfigSettingStore.currentValues());
-        if (restart.isEmpty()) {
+        if (result.restartRequired().isEmpty()) {
             minecraft.setScreen(parent);
         } else {
-            showRestartNotice(restart, parent);
+            showRestartNotice(result.restartRequired(), parent);
         }
     }
 
@@ -1392,14 +1449,29 @@ public final class VroVaultSettingsScreen extends Screen {
     }
 
     private void applyPreset(Map<Setting, Object> values) {
-        List<Setting> restart = ConfigSettingStore.apply(values);
+        ConfigSettingStore.SaveResult result = ConfigSettingStore.applyWithResult(values);
+        if (!result.success()) {
+            showSaveFailed(result, this);
+            return;
+        }
         state.markSaved(ConfigSettingStore.currentValues());
         rebuildRows();
-        if (restart.isEmpty()) {
+        if (result.restartRequired().isEmpty()) {
             showOwned(this);
         } else {
-            showRestartNotice(restart, this);
+            showRestartNotice(result.restartRequired(), this);
         }
+    }
+
+    private void showSaveFailed(ConfigSettingStore.SaveResult result, Screen returnTo) {
+        String detail = result.error() == null || result.error().isBlank()
+                ? "Could not write settings to disk."
+                : result.error();
+        showOwned(new VaultDialogs.AlertDialog(
+                new TranslatableComponent("vro.config.dialog.save_failed.title"),
+                new TranslatableComponent("vro.config.dialog.save_failed.message", detail),
+                () -> showOwned(returnTo)
+        ));
     }
 
     /**
@@ -1407,6 +1479,15 @@ public final class VroVaultSettingsScreen extends Screen {
      * edits are never silently dropped before starting the GPU benchmark.
      */
     private void requestGpuBenchmark() {
+        if (BenchmarkFrameHook.isRunning()) {
+            String message = BenchmarkFrameHook.cancel();
+            if (minecraft.player != null) {
+                minecraft.player.displayClientMessage(new TextComponent("[VRO] " + message), false);
+            }
+            rebuildFooterButtons();
+            rebuildRows();
+            return;
+        }
         boolean inWorld = minecraft.level != null && minecraft.player != null;
         BenchmarkAction action = state.benchmarkAction(inWorld);
         Component title = new TranslatableComponent("vro.benchmark.confirm.title");
@@ -1432,10 +1513,15 @@ public final class VroVaultSettingsScreen extends Screen {
                     invalid,
                     choice -> {
                         if (choice == 0 && !state.hasInvalidInputs()) {
-                            List<Setting> restart = ConfigSettingStore.apply(state.changedValues());
+                            ConfigSettingStore.SaveResult result =
+                                    ConfigSettingStore.applyWithResult(state.changedValues());
+                            if (!result.success()) {
+                                showSaveFailed(result, this);
+                                return;
+                            }
                             state.markSaved(ConfigSettingStore.currentValues());
-                            if (!restart.isEmpty()) {
-                                showRestartNoticeThen(restart, () -> showBenchmarkConfirm(false));
+                            if (!result.restartRequired().isEmpty()) {
+                                showRestartNoticeThen(result.restartRequired(), () -> showBenchmarkConfirm(false));
                             } else {
                                 showBenchmarkConfirm(false);
                             }
@@ -1454,9 +1540,22 @@ public final class VroVaultSettingsScreen extends Screen {
     }
 
     private void showBenchmarkConfirm(boolean discardOnConfirm) {
+        double estSeconds = BenchmarkFrameHook.estimatedTotalSeconds();
+        if (estSeconds <= 0) {
+            showOwned(new VaultDialogs.AlertDialog(
+                    new TranslatableComponent("vro.benchmark.confirm.title"),
+                    new TextComponent("No GPU toggles are currently available to benchmark."),
+                    () -> showOwned(this)
+            ));
+            return;
+        }
+        int minutes = Math.max(1, (int) Math.round(estSeconds / 60.0));
+        String durationText = estSeconds < 60
+                ? String.format(java.util.Locale.ROOT, "%.0f s", estSeconds)
+                : String.format(java.util.Locale.ROOT, "%d min (%.0f s)", minutes, estSeconds);
         showOwned(new VaultDialogs.ConfirmDialog(
                 new TranslatableComponent("vro.benchmark.confirm.title"),
-                new TranslatableComponent("vro.benchmark.confirm.message"),
+                new TranslatableComponent("vro.benchmark.confirm.message", durationText),
                 confirmed -> {
                     if (!confirmed) {
                         showOwned(this);
@@ -1465,12 +1564,40 @@ public final class VroVaultSettingsScreen extends Screen {
                     if (discardOnConfirm) {
                         state.discardChanges();
                     }
-                    minecraft.setScreen(null);
-                    if (minecraft.player != null) {
-                        minecraft.player.displayClientMessage(
-                                new TextComponent("[VRO] " + BenchmarkFrameHook.start()), false);
-                    }
+                    startBenchmark(true);
                 }
+        ));
+    }
+
+    private void startBenchmark(boolean crowdedScene) {
+        BenchmarkFrameHook.StartResult result = BenchmarkFrameHook.startWithResult(crowdedScene);
+        if (result.started()) {
+            minecraft.setScreen(null);
+            if (minecraft.player != null) {
+                minecraft.player.displayClientMessage(new TextComponent("[VRO] " + result.message()), false);
+            }
+            return;
+        }
+        if (result.actorRejected() && crowdedScene) {
+            showOwned(new VaultDialogs.ConfirmDialog(
+                    new TranslatableComponent("vro.benchmark.confirm.title"),
+                    new TextComponent(result.message()),
+                    "Run current view",
+                    new TranslatableComponent("gui.cancel").getString(),
+                    retry -> {
+                        if (retry) {
+                            startBenchmark(false);
+                        } else {
+                            showOwned(this);
+                        }
+                    }
+            ));
+            return;
+        }
+        showOwned(new VaultDialogs.AlertDialog(
+                new TranslatableComponent("vro.benchmark.confirm.title"),
+                new TextComponent(result.message()),
+                () -> showOwned(this)
         ));
     }
 

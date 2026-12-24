@@ -14,8 +14,12 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
@@ -31,9 +35,11 @@ import java.util.concurrent.atomic.AtomicInteger;
 public final class DistantHorizonsUnloadCleanup {
     private static final String RENDER_THREAD_TASK_HANDLER_CLASS =
             "com.seibel.distanthorizons.core.render.RenderThreadTaskHandler";
+    private static final String UPDATING_DATA_STATE = "UPDATING_DATA";
     private static final int DRAIN_TICKS_AFTER_CLOSE = 120; // ~6 seconds at 20 TPS
 
     private static final AtomicInteger pendingDrainTicks = new AtomicInteger(0);
+    private static final ConcurrentLinkedQueue<DeferredBoxGroup> deferredBoxGroups = new ConcurrentLinkedQueue<>();
 
     private static volatile boolean reflectionInitialized;
     private static volatile boolean reflectionAvailable;
@@ -43,6 +49,7 @@ public final class DistantHorizonsUnloadCleanup {
     private static Field boxGroupByIdField;
     private static Field vertexBufferContainerField;
     private static Field altVertexBufferContainerField;
+    private static Method containerGetStateMethod;
     private static Object renderThreadTaskHandlerInstance;
     private static Method runRenderThreadTasksMethod;
     private static Collection<?> renderThreadQueue;
@@ -66,14 +73,12 @@ public final class DistantHorizonsUnloadCleanup {
             if (!(rawMap instanceof Map<?, ?> boxGroupMap) || boxGroupMap.isEmpty()) {
                 return;
             }
-            List<AutoCloseable> containersToClose = new ArrayList<>();
-            for (Object group : boxGroupMap.values()) {
-                collectContainer(group, vertexBufferContainerField, containersToClose);
-                collectContainer(group, altVertexBufferContainerField, containersToClose);
-            }
+            // Detach groups from rendering/future updates without nulling container fields while
+            // DH async workers may still be reading altVertexBufferContainer.
+            List<Object> detachedGroups = new ArrayList<>(boxGroupMap.values());
             boxGroupMap.clear();
-            if (!containersToClose.isEmpty()) {
-                Runnable closeAll = () -> closeContainersOnRenderThread(containersToClose);
+            if (!detachedGroups.isEmpty()) {
+                Runnable closeAll = () -> closeOrDeferGroupsOnRenderThread(detachedGroups);
                 if (RenderSystem.isOnRenderThread()) {
                     closeAll.run();
                 } else {
@@ -134,11 +139,21 @@ public final class DistantHorizonsUnloadCleanup {
             return;
         }
         int remaining = pendingDrainTicks.get();
-        if (remaining <= 0) {
+        boolean hasDeferredGroups = !deferredBoxGroups.isEmpty();
+        if (remaining <= 0 && !hasDeferredGroups) {
             return;
         }
         if (!ClientOptimizationConfig.distantHorizonsUnloadCleanup || !isDistantHorizonsLoaded()) {
             pendingDrainTicks.set(0);
+            if (hasDeferredGroups) {
+                dispatchOnRenderThread(() -> drainDeferredBoxGroupsOnRenderThread(true));
+            }
+            return;
+        }
+        if (hasDeferredGroups) {
+            dispatchOnRenderThread(() -> drainDeferredBoxGroupsOnRenderThread(false));
+        }
+        if (remaining <= 0) {
             return;
         }
         if (!ensureTaskHandlerReflection()) {
@@ -149,39 +164,112 @@ public final class DistantHorizonsUnloadCleanup {
         if (renderThreadQueue != null && renderThreadQueue.isEmpty()) {
             return;
         }
-        Runnable drain = DistantHorizonsUnloadCleanup::drainRenderThreadTasksSafely;
+        dispatchOnRenderThread(DistantHorizonsUnloadCleanup::drainRenderThreadTasksSafely);
+    }
+
+    private static void dispatchOnRenderThread(Runnable task) {
         if (RenderSystem.isOnRenderThread()) {
-            drain.run();
+            task.run();
         } else {
-            RenderSystem.recordRenderCall(drain::run);
+            RenderSystem.recordRenderCall(task::run);
         }
     }
 
-    private static void collectContainer(Object boxGroup, Field field, List<AutoCloseable> out)
-            throws IllegalAccessException {
-        if (boxGroup == null || field == null) {
-            return;
-        }
-        Object container = field.get(boxGroup);
-        if (container instanceof AutoCloseable closeable) {
-            field.set(boxGroup, null);
-            out.add(closeable);
-        }
-    }
-
-    private static void closeContainersOnRenderThread(List<AutoCloseable> containers) {
+    private static void closeOrDeferGroupsOnRenderThread(List<Object> groups) {
         int closed = 0;
-        for (AutoCloseable container : containers) {
-            try {
-                container.close();
-                closed++;
-            } catch (Exception failure) {
-                VaultRenderOptimization.LOGGER.debug("Failed to close Distant Horizons generic container", failure);
+        int deferred = 0;
+        Set<AutoCloseable> closedSet = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (Object group : groups) {
+            if (group == null) {
+                continue;
             }
+            if (isAltContainerUpdating(group)) {
+                deferredBoxGroups.add(new DeferredBoxGroup(group));
+                deferred++;
+                continue;
+            }
+            closed += closeGroupContainers(group, closedSet);
+        }
+        if (deferred > 0) {
+            pendingDrainTicks.accumulateAndGet(DRAIN_TICKS_AFTER_CLOSE, Math::max);
         }
         if (closed > 0) {
             VaultRenderOptimization.LOGGER.debug(
                     "Closed {} Distant Horizons generic render vertex containers on level unload", closed);
+        }
+    }
+
+    private static void drainDeferredBoxGroupsOnRenderThread(boolean forceClose) {
+        int batchSize = deferredBoxGroups.size();
+        if (batchSize == 0) {
+            return;
+        }
+        int closed = 0;
+        Set<AutoCloseable> closedSet = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (int i = 0; i < batchSize; i++) {
+            DeferredBoxGroup entry = deferredBoxGroups.poll();
+            if (entry == null) {
+                break;
+            }
+            if (!forceClose && entry.attempts < DRAIN_TICKS_AFTER_CLOSE && isAltContainerUpdating(entry.group)) {
+                entry.attempts++;
+                deferredBoxGroups.add(entry);
+                continue;
+            }
+            closed += closeGroupContainers(entry.group, closedSet);
+        }
+        if (closed > 0) {
+            VaultRenderOptimization.LOGGER.debug(
+                    "Closed {} deferred Distant Horizons generic render vertex containers after async prep", closed);
+        }
+    }
+
+    private static boolean isAltContainerUpdating(Object boxGroup) {
+        if (boxGroup == null || altVertexBufferContainerField == null || containerGetStateMethod == null) {
+            return false;
+        }
+        try {
+            Object container = altVertexBufferContainerField.get(boxGroup);
+            if (container == null) {
+                return false;
+            }
+            Object state = containerGetStateMethod.invoke(container);
+            return state instanceof Enum<?> stateEnum && UPDATING_DATA_STATE.equals(stateEnum.name());
+        } catch (ReflectiveOperationException | RuntimeException failure) {
+            VaultRenderOptimization.LOGGER.debug("Could not inspect DH altVertexBufferContainer state", failure);
+            return false;
+        }
+    }
+
+    private static int closeGroupContainers(Object boxGroup, Set<AutoCloseable> closedSet) {
+        int closed = 0;
+        closed += closeContainerField(boxGroup, vertexBufferContainerField, closedSet);
+        closed += closeContainerField(boxGroup, altVertexBufferContainerField, closedSet);
+        return closed;
+    }
+
+    private static int closeContainerField(Object boxGroup, Field field, Set<AutoCloseable> closedSet) {
+        if (boxGroup == null || field == null) {
+            return 0;
+        }
+        try {
+            Object container = field.get(boxGroup);
+            if (container instanceof AutoCloseable closeable && closedSet.add(closeable)) {
+                closeable.close();
+                return 1;
+            }
+        } catch (Exception failure) {
+            VaultRenderOptimization.LOGGER.debug("Failed to close Distant Horizons generic container", failure);
+        }
+        return 0;
+    }
+
+    private static final class DeferredBoxGroup {
+        final Object group;
+        int attempts;
+
+        DeferredBoxGroup(Object group) {
+            this.group = group;
         }
     }
 
@@ -221,6 +309,11 @@ public final class DistantHorizonsUnloadCleanup {
                 vertexBufferContainerField.setAccessible(true);
                 altVertexBufferContainerField = boxGroupClass.getDeclaredField("altVertexBufferContainer");
                 altVertexBufferContainerField.setAccessible(true);
+                try {
+                    containerGetStateMethod = altVertexBufferContainerField.getType().getMethod("getState");
+                } catch (ReflectiveOperationException ignored) {
+                    containerGetStateMethod = null;
+                }
 
                 initTaskHandlerReflection(loader);
                 reflectionAvailable = true;
@@ -278,8 +371,35 @@ public final class DistantHorizonsUnloadCleanup {
         return pendingDrainTicks.get();
     }
 
+    /** Package-private test hook for verifying deferred group cleanup without DH classes. */
+    static void closeOrDeferGroupsForTest(
+            List<Object> groups,
+            Field primaryField,
+            Field altField,
+            Method getStateMethod
+    ) {
+        vertexBufferContainerField = primaryField;
+        altVertexBufferContainerField = altField;
+        containerGetStateMethod = getStateMethod;
+        closeOrDeferGroupsOnRenderThread(groups);
+    }
+
+    /** Package-private test hook for advancing deferred group cleanup. */
+    static void drainDeferredGroupsForTest(boolean forceClose) {
+        drainDeferredBoxGroupsOnRenderThread(forceClose);
+    }
+
+    /** Package-private test hook for inspecting queued deferred groups. */
+    static int deferredGroupCountForTest() {
+        return deferredBoxGroups.size();
+    }
+
     /** Package-private test hook for resetting state between unit tests. */
     static void resetForTest() {
         pendingDrainTicks.set(0);
+        deferredBoxGroups.clear();
+        vertexBufferContainerField = null;
+        altVertexBufferContainerField = null;
+        containerGetStateMethod = null;
     }
 }

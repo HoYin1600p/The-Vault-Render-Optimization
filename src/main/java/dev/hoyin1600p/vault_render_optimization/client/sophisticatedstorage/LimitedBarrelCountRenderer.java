@@ -121,9 +121,12 @@ public final class LimitedBarrelCountRenderer {
             return cached;
         }
 
-        FormattedCharSequence glyphs = new TextComponent(
+        TextComponent component = new TextComponent(
                 CountAbbreviator.abbreviate(count, maxCharacters)
-        ).withStyle(COUNT_DISPLAY_STYLE).getVisualOrderText();
+        );
+        component.withStyle(COUNT_DISPLAY_STYLE);
+        FormattedCharSequence glyphs = component.getVisualOrderText();
+        float width = font.getSplitter().stringWidth(component);
         CountGlyphMesh mesh = new CountGlyphMesh();
         try {
             Matrix4f identity = new Matrix4f();
@@ -134,7 +137,7 @@ public final class LimitedBarrelCountRenderer {
             // Unknown font vertex output: no real buffers were touched; keep vanilla rendering.
             mesh = null;
         }
-        CachedLabel created = new CachedLabel(glyphs, font.width(glyphs), mesh);
+        CachedLabel created = new CachedLabel(glyphs, width, mesh);
         if (LABELS.size() >= MAX_LABELS) {
             LABELS.removeLast();
         }

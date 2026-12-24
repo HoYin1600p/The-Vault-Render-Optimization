@@ -22,6 +22,7 @@
  */
 package dev.hoyin1600p.vault_render_optimization.compat.immediatelyfast.injection.mixins.hud_batching.consumer;
 
+import dev.hoyin1600p.vault_render_optimization.client.hud.VaultHudBatchingHelper;
 import dev.hoyin1600p.vault_render_optimization.compat.immediatelyfast.feature.batching.BatchingBuffers;
 import dev.hoyin1600p.vault_render_optimization.compat.immediatelyfast.feature.batching.BatchingRenderLayers;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -45,6 +46,9 @@ public abstract class MixinItemRenderer {
 
     @ModifyArg(method = "renderGuiItem(Lnet/minecraft/world/item/ItemStack;IILnet/minecraft/client/resources/model/BakedModel;)V", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/entity/ItemRenderer;render(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/client/renderer/block/model/ItemTransforms$TransformType;ZLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;IILnet/minecraft/client/resources/model/BakedModel;)V"))
     private MultiBufferSource renderItemIntoBuffer(ItemStack stack, ItemTransforms.TransformType renderMode, boolean leftHanded, PoseStack matrices, MultiBufferSource vertexConsumers, int light, int overlay, BakedModel model) {
+        if (VaultHudBatchingHelper.isImmediateDrawGuiItem(stack)) {
+            return vertexConsumers;
+        }
         if (BatchingBuffers.LIT_ITEM_MODEL_CONSUMER != null || BatchingBuffers.UNLIT_ITEM_MODEL_CONSUMER != null) {
             // Get the model view transformations and apply them to the empty matrix stack.
             // When rendering that batch the model view matrix will be set to the identity matrix to not apply the model view transformations twice.

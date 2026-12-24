@@ -77,6 +77,22 @@ public final class FarsightChunkBound {
         TRACKED.remove(ChunkPos.asLong(chunkX, chunkZ));
     }
 
+    static boolean recordForgetIfEnabled(boolean enabled, LongOpenHashSet tracked, long chunkKey) {
+        if (!enabled) {
+            clearTrackedSet(tracked);
+            return false;
+        }
+        tracked.add(chunkKey);
+        return true;
+    }
+
+    static void clearTrackedSet(LongOpenHashSet tracked) {
+        if (!tracked.isEmpty()) {
+            tracked.clear();
+            tracked.trim();
+        }
+    }
+
     /**
      * Called from the forget packet itself: Farsight cancels the handler at HEAD before it moves to
      * the client thread, so this may arrive on the network thread and is then queued behind the
@@ -93,7 +109,7 @@ public final class FarsightChunkBound {
             return;
         }
         syncLevel(level);
-        TRACKED.add(ChunkPos.asLong(chunkX, chunkZ));
+        recordForgetIfEnabled(enabled(), TRACKED, ChunkPos.asLong(chunkX, chunkZ));
     }
 
     public static void onClientTick(TickEvent.ClientTickEvent event) {
@@ -107,7 +123,12 @@ public final class FarsightChunkBound {
             return;
         }
         syncLevel(level);
-        if (!enabled() || ++ticksSinceSweep < SWEEP_INTERVAL_TICKS) {
+        if (!enabled()) {
+            clearTrackedSet(TRACKED);
+            ticksSinceSweep = 0;
+            return;
+        }
+        if (++ticksSinceSweep < SWEEP_INTERVAL_TICKS) {
             return;
         }
         ticksSinceSweep = 0;

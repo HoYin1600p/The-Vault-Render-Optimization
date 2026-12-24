@@ -15,6 +15,7 @@ class BenchmarkRunnerTest {
         final String id;
         boolean value;
         boolean available = true;
+        String runtimeUnavailable = "";
         int begins, ends;
         Toggle(String id, boolean value) { this.id = id; this.value = value; }
         public String id() { return id; }
@@ -22,6 +23,7 @@ class BenchmarkRunnerTest {
         public boolean current() { return value; }
         public boolean available() { return available; }
         public String unavailableReason() { return "test unavailable"; }
+        public String runtimeUnavailableReason() { return runtimeUnavailable; }
         public void applySession(boolean enabled) { value = enabled; calls.add(id + ":" + enabled); }
         public void beginMeasure() { begins++; }
         public void endMeasure() { ends++; }
@@ -289,5 +291,26 @@ class BenchmarkRunnerTest {
         assertThrows(IllegalArgumentException.class, () -> new BenchmarkPlan(Long.MAX_VALUE, 1));
         assertThrows(IllegalArgumentException.class, () -> BenchmarkPlan.enabled(4));
         assertThrows(IllegalArgumentException.class, () -> runner(new Toggle("a", false), new Toggle("a", true)));
+    }
+
+    @Test void runtimeUnavailableToggleSkippedAfterAllWarmup() {
+        Toggle broken = new Toggle("broken", false);
+        Toggle working = new Toggle("working", false);
+        broken.runtimeUnavailable = "failed self-test";
+        BenchmarkRunner runner = runner(broken, working);
+        runner.start();
+        frame(runner, 20); // Ends ALL warmup and detects broken failed to activate.
+        assertEquals(List.of(new BenchmarkRunner.SkippedToggle("broken", "broken", "failed self-test")),
+                runner.skipped());
+        assertFalse(broken.value);
+        finish(runner);
+        assertEquals(BenchmarkRunner.Phase.COMPLETE, runner.phase());
+        assertEquals(2, runner.results().size()); // ALL + working
+    }
+
+    @Test void estimateTotalSecondsMatchesAbbaPlusConfirm() {
+        assertEquals(0.0, BenchmarkRunner.estimateTotalSeconds(0, BenchmarkPlan.DEFAULT));
+        assertEquals(420.0, BenchmarkRunner.estimateTotalSeconds(5, BenchmarkPlan.DEFAULT), 1e-9);
+        assertEquals(540.0, BenchmarkRunner.estimateTotalSeconds(7, BenchmarkPlan.DEFAULT), 1e-9);
     }
 }

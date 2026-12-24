@@ -59,6 +59,7 @@ public class MixinLevelRender {
     )
     private void vroFlywheel$renderLayerHead(PoseStack poseStack, float partialTick, long finishNanoTime, boolean renderBlockOutline, Camera camera, GameRenderer gameRenderer, LightTexture lightTexture, Matrix4f projectionMatrix, CallbackInfo callbackInfo) {
         FlywheelShaderCompatState.applyPendingFallback();
+        RenderLayerEventStateManager.setRenderingShadow(false);
         RenderLayerEventStateManager.setSkip(FlywheelShaderCompatState.isRenderPathActive());
     }
 }

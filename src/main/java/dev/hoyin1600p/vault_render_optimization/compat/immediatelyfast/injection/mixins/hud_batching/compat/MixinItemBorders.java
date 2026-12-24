@@ -18,23 +18,42 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(targets = "com.anthonyhilyard.itemborders.ItemBorders", remap = false)
 public abstract class MixinItemBorders {
     @Unique
+    private static int vro$itemBorderDepth;
+
+    @Unique
     private static boolean vro$startedFillBatch;
 
     @Inject(method = "render", at = @At("HEAD"), require = 0)
     private static void vro$beginItemBorderBatch(CallbackInfo ci) {
-        if (!BatchingBuffers.isFillBatching()) {
-            BatchingBuffers.beginFillBatching();
-            vro$startedFillBatch = true;
-        } else {
-            vro$startedFillBatch = false;
+        if (vro$itemBorderDepth == 0) {
+            if (!BatchingBuffers.isFillBatching()) {
+                boolean started = false;
+                try {
+                    BatchingBuffers.beginFillBatching();
+                    started = true;
+                } finally {
+                    vro$startedFillBatch = started;
+                }
+            } else {
+                vro$startedFillBatch = false;
+            }
         }
+        vro$itemBorderDepth++;
     }
 
     @Inject(method = "render", at = @At("RETURN"), require = 0)
     private static void vro$endItemBorderBatch(CallbackInfo ci) {
-        if (vro$startedFillBatch) {
+        if (vro$itemBorderDepth <= 0) {
             vro$startedFillBatch = false;
-            BatchingBuffers.endFillBatching();
+            return;
+        }
+        vro$itemBorderDepth--;
+        if (vro$itemBorderDepth == 0 && vro$startedFillBatch) {
+            try {
+                BatchingBuffers.endFillBatching();
+            } finally {
+                vro$startedFillBatch = false;
+            }
         }
     }
 }

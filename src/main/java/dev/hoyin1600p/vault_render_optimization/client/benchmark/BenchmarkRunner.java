@@ -116,6 +116,12 @@ public final class BenchmarkRunner {
         if (phase == Phase.WARMUP) {
             windowProgress = Math.min(elapsed, plan.warmupNanos());
             if (elapsed >= plan.warmupNanos()) {
+                if (all && round == 0 && skipRuntimeUnavailableAfterAllWarmup(nowNanos)) {
+                    return;
+                }
+                if (!all && !confirm && round == 0 && skipRuntimeUnavailableCurrentToggle(nowNanos)) {
+                    return;
+                }
                 phase = Phase.MEASURING;
                 windowStart = previousFrame = nowNanos;
             }
@@ -166,18 +172,8 @@ public final class BenchmarkRunner {
                 entry.toggle().applySession(entry.original());
                 endMeasure();
                 if (++toggleIndex == entries.size()) {
-                    Map<String, Boolean> originals = new LinkedHashMap<>();
-                    Map<String, BenchmarkVerdict.Recommendation> verdicts = new LinkedHashMap<>();
-                    entries.forEach(e -> originals.put(e.toggle().id(), e.original()));
-                    results.stream().filter(result -> !result.id().equals("ALL"))
-                            .forEach(result -> verdicts.put(result.id(), result.verdict().recommendation()));
-                    recommendations = BenchmarkRecommendations.resolve(originals, verdicts);
-                    confirm = !recommendations.states().equals(originals);
-                    if (!confirm) {
-                        plannedRounds -= 4;
-                        finish();
-                        return;
-                    }
+                    resolveRecommendationsOrFinish();
+                    return;
                 }
             }
             round = 0;
@@ -186,6 +182,84 @@ public final class BenchmarkRunner {
             hitchNoisy = false;
         }
         beginRound(nowNanos);
+    }
+
+    private boolean skipRuntimeUnavailableAfterAllWarmup(long nowNanos) {
+        boolean removedAny = false;
+        for (int i = entries.size() - 1; i >= 0; i--) {
+            Entry entry = entries.get(i);
+            String reason = entry.toggle().runtimeUnavailableReason();
+            if (!reason.isEmpty()) {
+                skipped.add(new SkippedToggle(entry.toggle().id(), entry.toggle().displayName(), reason));
+                entry.toggle().applySession(entry.original());
+                entries.remove(i);
+                plannedRounds -= 4;
+                removedAny = true;
+            }
+        }
+        if (entries.isEmpty()) {
+            finish();
+            return true;
+        }
+        if (removedAny) {
+            beginRound(nowNanos);
+            return true;
+        }
+        return false;
+    }
+
+    private boolean skipRuntimeUnavailableCurrentToggle(long nowNanos) {
+        Entry entry = entries.get(toggleIndex);
+        String reason = entry.toggle().runtimeUnavailableReason();
+        if (reason.isEmpty()) {
+            return false;
+        }
+        skipped.add(new SkippedToggle(entry.toggle().id(), entry.toggle().displayName(), reason));
+        entry.toggle().applySession(entry.original());
+        endMeasure();
+        entries.remove(toggleIndex);
+        plannedRounds -= 4;
+        round = 0;
+        rounds.clear();
+        roundRedos = 0;
+        pairRetried = false;
+        hitchNoisy = false;
+        if (entries.isEmpty()) {
+            finish();
+            return true;
+        }
+        if (toggleIndex >= entries.size()) {
+            resolveRecommendationsOrFinish();
+            return true;
+        }
+        beginRound(nowNanos);
+        return true;
+    }
+
+    private void resolveRecommendationsOrFinish() {
+        Map<String, Boolean> originals = new LinkedHashMap<>();
+        Map<String, BenchmarkVerdict.Recommendation> verdicts = new LinkedHashMap<>();
+        entries.forEach(e -> originals.put(e.toggle().id(), e.original()));
+        results.stream().filter(result -> !result.id().equals("ALL"))
+                .forEach(result -> verdicts.put(result.id(), result.verdict().recommendation()));
+        recommendations = BenchmarkRecommendations.resolve(originals, verdicts);
+        confirm = !recommendations.states().equals(originals);
+        if (!confirm) {
+            plannedRounds -= 4;
+            finish();
+            return;
+        }
+        round = 0;
+        rounds.clear();
+        pairRetried = false;
+        hitchNoisy = false;
+        beginRound(clock.getAsLong());
+    }
+
+    /** Estimated duration in seconds for a fresh run with {@code toggleCount} available switches. */
+    public static double estimateTotalSeconds(int toggleCount, BenchmarkPlan plan) {
+        if (toggleCount <= 0) return 0;
+        return (plan.warmupNanos() + (double) plan.measureNanos()) / 1_000_000_000.0 * 4 * (toggleCount + 2);
     }
 
     private void finish() {

@@ -1,7 +1,9 @@
 package dev.hoyin1600p.vault_render_optimization.client.benchmark;
 
+import dev.hoyin1600p.vault_render_optimization.VaultRenderOptimization;
 import dev.hoyin1600p.vault_render_optimization.client.benchmark.scene.VirtualScene;
 import dev.hoyin1600p.vault_render_optimization.client.config.VroScreenScale;
+import dev.hoyin1600p.vault_render_optimization.config.ClientOptimizationConfig;
 import dev.hoyin1600p.vault_render_optimization.util.CommandText;
 import java.util.ArrayList;
 import java.util.List;
@@ -9,6 +11,7 @@ import java.util.Locale;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.network.chat.TextComponent;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
 import net.minecraftforge.event.TickEvent;
@@ -16,7 +19,12 @@ import net.minecraftforge.event.world.WorldEvent;
 
 /** All commands and callbacks run on the client render thread. Idle cost is one volatile read. */
 public final class BenchmarkFrameHook {
+    public record StartResult(boolean started, boolean actorRejected, String message) { }
+
     private static volatile BenchmarkRunner active;
+    private static volatile boolean pendingReloadCancel;
+    private static final java.util.concurrent.atomic.AtomicLong RELOAD_GEN = new java.util.concurrent.atomic.AtomicLong();
+    private static long activeReloadGen;
     private static BenchmarkRunner lastRun;
     private static BenchmarkDisplaySettings displaySettings;
     private static ClientLevel benchmarkLevel;
@@ -28,15 +36,40 @@ public final class BenchmarkFrameHook {
 
     private BenchmarkFrameHook() { }
 
+    public static boolean isRunning() {
+        return active != null;
+    }
+
+    /** Estimated seconds for the switches currently eligible on this client. */
+    public static double estimatedTotalSeconds() {
+        int available = 0;
+        for (BenchmarkToggle toggle : GpuBenchmarkToggles.create()) {
+            if (toggle.available()) {
+                available++;
+            }
+        }
+        return BenchmarkRunner.estimateTotalSeconds(available, BenchmarkPlan.DEFAULT);
+    }
+
     public static String start() {
-        return start(true);
+        return startWithResult(true).message();
     }
 
     public static String start(boolean crowdedScene) {
-        if (active != null) return "A GPU benchmark is already running.";
+        return startWithResult(crowdedScene).message();
+    }
+
+    public static StartResult startWithResult(boolean crowdedScene) {
+        if (active != null) return new StartResult(false, false, "A GPU benchmark is already running.");
         Minecraft minecraft = Minecraft.getInstance();
-        if (minecraft.level == null || minecraft.player == null) return "Cannot benchmark: no world is loaded.";
-        if (!minecraft.player.isAlive()) return "Cannot benchmark while the player is dead.";
+        if (minecraft.level == null || minecraft.player == null) {
+            return new StartResult(false, false, "Cannot benchmark: no world is loaded.");
+        }
+        if (!minecraft.player.isAlive()) {
+            return new StartResult(false, false, "Cannot benchmark while the player is dead.");
+        }
+        pendingReloadCancel = false;
+        activeReloadGen = RELOAD_GEN.get();
         BenchmarkRunner runner = new BenchmarkRunner(GpuBenchmarkToggles.create(), System::nanoTime);
         try {
             displaySettings = new BenchmarkDisplaySettings(new BenchmarkDisplaySettings.Options() {
@@ -62,32 +95,97 @@ public final class BenchmarkFrameHook {
             lastRun = runner;
             if (!runner.active()) {
                 cleanup();
-                return "No GPU toggles are available; use /vro benchmark gpu result for skipped reasons.";
+                return new StartResult(false, false,
+                        "No GPU toggles are available; use /vro benchmark gpu result for skipped reasons.");
             }
             active = runner;
             BenchmarkPlan plan = BenchmarkPlan.DEFAULT;
-            return "GPU benchmark started " + (sceneRun ? "with a client-only crowded scene." : "in the current view.")
+            String message = "GPU benchmark started " + (sceneRun ? "with a client-only crowded scene." : "in the current view.")
                     + String.format(Locale.ROOT, " All GPU paths first, then each switch: %.0f s warmup + %.0f s"
                             + " measurement per round (about %.0f s; retries may add time).",
                             plan.warmupSeconds(), plan.measureSeconds(), runner.estimatedTotalSeconds())
-                    + " You cannot move or look around until it ends; opening a screen pauses and restarts the round.";
-        } catch (RuntimeException | Error failure) {
+                    + " You cannot move or look around until it ends; opening a screen pauses and restores display options."
+                    + " Use /vro benchmark gpu cancel or Settings to stop it.";
+            return new StartResult(true, false, message);
+        } catch (RuntimeException failure) {
+            try { runner.cancel(); } finally { cleanup(); }
+            boolean rejected = failure.getMessage() != null && failure.getMessage().contains("rejected a benchmark actor");
+            VaultRenderOptimization.LOGGER.warn("Failed to start GPU benchmark", failure);
+            String reason = failure.getMessage() == null ? failure.getClass().getSimpleName() : failure.getMessage();
+            String message = "Could not start the GPU benchmark: " + reason
+                    + ". Display settings and spawned actors were restored."
+                    + (rejected ? " You can try running in your current view instead (/vro benchmark gpu start view)." : "");
+            return new StartResult(false, rejected, message);
+        } catch (Error failure) {
             try { runner.cancel(); } finally { cleanup(); }
             throw failure;
         }
     }
 
-    public static String cancel() {
+    /** Called from the Forge config reload listener; safely cancels on the client thread. */
+    public static void onConfigReload() {
+        RELOAD_GEN.incrementAndGet();
+        if (active == null) {
+            return;
+        }
+        pendingReloadCancel = true;
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft != null) {
+            minecraft.execute(BenchmarkFrameHook::cancelForConfigReload);
+        }
+    }
+
+    private static void cancelForConfigReload() {
+        if (!pendingReloadCancel) {
+            return;
+        }
+        pendingReloadCancel = false;
         BenchmarkRunner runner = active;
-        if (runner == null) return "No GPU benchmark is running.";
+        if (runner != null) {
+            try {
+                runner.cancel();
+            } finally {
+                active = null;
+                cleanup();
+            }
+        }
+        // Always reapply latest saved values even if finish() already ran before this task executed.
+        ClientOptimizationConfig.applySavedValues();
+        if (runner != null) {
+            Minecraft minecraft = Minecraft.getInstance();
+            if (minecraft.player != null) {
+                minecraft.player.displayClientMessage(
+                        new TextComponent("[VRO] GPU benchmark cancelled because configuration was reloaded; latest saved settings applied."),
+                        false);
+            }
+        }
+    }
+
+    public static String cancel() {
+        boolean reloadSeen = pendingReloadCancel || RELOAD_GEN.get() != activeReloadGen;
+        pendingReloadCancel = false;
+        BenchmarkRunner runner = active;
+        if (runner == null) {
+            if (reloadSeen) {
+                ClientOptimizationConfig.applySavedValues();
+            }
+            return "No GPU benchmark is running.";
+        }
         try { runner.cancel(); } finally {
             active = null;
             cleanup();
+            if (reloadSeen) {
+                ClientOptimizationConfig.applySavedValues();
+            }
         }
         return "GPU benchmark cancelled; original toggles and display settings restored.";
     }
 
     public static void onRenderTick(TickEvent.RenderTickEvent event) {
+        if (pendingReloadCancel && event.phase == TickEvent.Phase.START) {
+            cancelForConfigReload();
+            return;
+        }
         BenchmarkRunner runner = active;
         if (runner == null || event.phase != TickEvent.Phase.START) return;
         Minecraft minecraft = Minecraft.getInstance();
@@ -95,17 +193,32 @@ public final class BenchmarkFrameHook {
             cancel();
             return;
         }
+        boolean blocked = !minecraft.isWindowActive() || minecraft.screen != null;
+        if (blocked && displaySettings != null) {
+            displaySettings.suspend();
+        }
         holdView(minecraft);
         try {
             runner.onFrame(System.nanoTime(), minecraft.isWindowActive(), minecraft.screen != null);
+            if (runner.active() && displaySettings != null) {
+                if (runner.phase() == BenchmarkRunner.Phase.PAUSED) {
+                    displaySettings.suspend();
+                } else {
+                    displaySettings.resume();
+                }
+            }
         } catch (RuntimeException | Error failure) {
             cancel();
             throw failure;
         } finally {
             if (!runner.active()) {
+                boolean reloadSeen = pendingReloadCancel || RELOAD_GEN.get() != activeReloadGen;
+                pendingReloadCancel = false;
                 active = null;
                 cleanup();
-                if (runner.phase() == BenchmarkRunner.Phase.COMPLETE) {
+                if (reloadSeen) {
+                    ClientOptimizationConfig.applySavedValues();
+                } else if (runner.phase() == BenchmarkRunner.Phase.COMPLETE) {
                     minecraft.setScreen(VroScreenScale.own(BenchmarkResultScreen.create(runner)));
                 }
             }
@@ -113,13 +226,17 @@ public final class BenchmarkFrameHook {
     }
 
     public static void onClientTick(TickEvent.ClientTickEvent event) {
-        if (active == null) return;
-        if (event.phase == TickEvent.Phase.START) {
-            // Movement keys are read during the tick; released here, the player stays put.
-            KeyMapping.releaseAll();
+        if (pendingReloadCancel) {
+            cancelForConfigReload();
             return;
         }
+        if (active == null) return;
         Minecraft minecraft = Minecraft.getInstance();
+        if (event.phase == TickEvent.Phase.START) {
+            // Release only movement and combat keys so chat/command keys stay usable for /vro benchmark gpu cancel.
+            releaseGameplayKeys(minecraft);
+            return;
+        }
         if (invalidWorld(minecraft)) {
             cancel();
             return;
@@ -130,6 +247,31 @@ public final class BenchmarkFrameHook {
         } catch (RuntimeException | Error failure) {
             cancel();
             throw failure;
+        }
+    }
+
+    private static void releaseGameplayKeys(Minecraft minecraft) {
+        if (minecraft.options == null) return;
+        KeyMapping[] blocked = {
+                minecraft.options.keyUp,
+                minecraft.options.keyDown,
+                minecraft.options.keyLeft,
+                minecraft.options.keyRight,
+                minecraft.options.keyJump,
+                minecraft.options.keyShift,
+                minecraft.options.keySprint,
+                minecraft.options.keyAttack,
+                minecraft.options.keyUse,
+                minecraft.options.keyPickItem,
+                minecraft.options.keyDrop,
+                minecraft.options.keySwapOffhand
+        };
+        for (KeyMapping mapping : blocked) {
+            if (mapping == null) continue;
+            mapping.setDown(false);
+            while (mapping.consumeClick()) {
+                // Drain queued gameplay clicks without suppressing chat/command/pause keys.
+            }
         }
     }
 

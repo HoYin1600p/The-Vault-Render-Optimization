@@ -60,4 +60,35 @@ class BugReportScrubberTest {
         assertFalse(scrubbed.contains("Notch"));
         assertFalse(scrubbed.contains("069a79f4"));
     }
+
+    @Test
+    void actualUnixHomeWithSpacesAndApostrophesIsRedactedWhole() {
+        BugReportScrubber unix = new BugReportScrubber("PlayerOne", null, "Jo O'Smith", "/home/Jo O'Smith");
+        assertEquals("<user>/mod.jar", unix.scrub("/home/Jo O'Smith/mod.jar"));
+        assertEquals("at <user>/.minecraft", unix.scrub("at /home/Jo O'Smith/.minecraft"));
+        assertFalse(unix.scrub("/home/Jo O'Smith/pack.zip").contains("Smith"));
+        assertFalse(unix.scrub("/home/Jo O'Smith/pack.zip").contains("O'"));
+    }
+
+    @Test
+    void actualWindowsHomeEscapedAndForwardFormsAreRedacted() {
+        BugReportScrubber win = new BugReportScrubber("PlayerOne", null, "O'Connor Pat", "C:\\Users\\O'Connor Pat");
+        assertEquals("<user>\\AppData\\mod.jar", win.scrub("C:\\Users\\O'Connor Pat\\AppData\\mod.jar"));
+        assertEquals("<user>/AppData/mod.jar", win.scrub("C:/Users/O'Connor Pat/AppData/mod.jar"));
+        assertEquals("\"<user>\\\\AppData\"", win.scrub("\"C:\\\\Users\\\\O'Connor Pat\\\\AppData\""));
+        assertEquals("'<user>'", win.scrub("'C:\\Users\\O'Connor Pat'"));
+    }
+
+    @Test
+    void fallbackHandlesApostrophesInNamesWithoutEatingClosingQuotes() {
+        assertEquals("<user>\\Desktop", scrubber.scrub("C:\\Users\\O'Connor\\Desktop"));
+        assertEquals("<user>/Library", scrubber.scrub("/Users/O'Connor/Library"));
+        assertEquals("'<user>'", scrubber.scrub("'C:\\Users\\Someone'"));
+    }
+
+    @Test
+    void rootOnlyUserHomeDoesNotRedactUnrelatedPaths() {
+        BugReportScrubber rootHome = new BugReportScrubber(null, null, null, "C:\\");
+        assertEquals("C:\\Windows\\System32", rootHome.scrub("C:\\Windows\\System32"));
+    }
 }

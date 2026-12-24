@@ -78,6 +78,8 @@ public abstract class BufferBuilderGpuMixin extends DefaultedVertexConsumer impl
     @Unique
     private int vro$smallSkips;
     @Unique
+    private boolean vro$skipThisBegin;
+    @Unique
     private HoleBatch vro$current;
     @Unique
     private List<HoleBatch> vro$ended;
@@ -101,14 +103,19 @@ public abstract class BufferBuilderGpuMixin extends DefaultedVertexConsumer impl
 
     @Override
     public void vro$noteBatch(boolean small) {
-        vro$smallStreak = small ? vro$smallStreak + 1 : 0;
+        if (small) {
+            vro$smallStreak++;
+        } else {
+            vro$smallStreak = 0;
+            vro$smallSkips = 0;
+        }
     }
 
     @Override
     public boolean vro$canReserveItem() {
         // A builder that keeps flushing tiny batches (per-item or per-block-entity immediate draws) writes them
-        // itself: reserving would only end in a CPU fill. Every 64th draw is retried in case its use changes.
-        if (vro$smallStreak >= GpuEntityModels.SMALL_STREAK && (++vro$smallSkips & 63) != 0) return false;
+        // itself: reserving would only end in a CPU fill. Decided once per begin() so a retry reserves all parts.
+        if (vro$skipThisBegin) return false;
         if (!building || mode != VertexFormat.Mode.QUADS || elementIndex != 0 || defaultColorSet
                 || sortingPoints != null || buffer.order() != ByteOrder.LITTLE_ENDIAN) {
             return false;
@@ -278,6 +285,7 @@ public abstract class BufferBuilderGpuMixin extends DefaultedVertexConsumer impl
     @Inject(method = "begin", at = @At("HEAD"), require = 0)
     private void vro$beginReusesMemory(VertexFormat.Mode mode, VertexFormat format, CallbackInfo ci) {
         vro$lastRenderType = null;
+        vro$skipThisBegin = vro$smallStreak >= GpuEntityModels.SMALL_STREAK && (++vro$smallSkips & 63) != 0;
         GpuEntityModels.builderBegins(this);
     }
 

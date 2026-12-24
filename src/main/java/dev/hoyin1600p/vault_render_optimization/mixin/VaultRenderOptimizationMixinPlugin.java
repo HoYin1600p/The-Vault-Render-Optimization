@@ -117,7 +117,6 @@ public final class VaultRenderOptimizationMixinPlugin implements IMixinConfigPlu
             Map.entry("CreatePortableStorageInterfaceBoundsMixin", ModIds.CREATE),
             Map.entry("CreateRollerBoundsMixin", ModIds.CREATE),
             Map.entry("CreateSbbContraptionManagerMixin", ModIds.CREATE),
-            Map.entry("Matrix4fAccessor", ModIds.CREATE),
             Map.entry("ElixirOrbParticleMixin", ModIds.THE_VAULT),
             Map.entry("GodAltarRendererMixin", ModIds.THE_VAULT),
             Map.entry("NovaCloudParticleRandomMixin", ModIds.THE_VAULT),
@@ -129,6 +128,9 @@ public final class VaultRenderOptimizationMixinPlugin implements IMixinConfigPlu
             Map.entry("VaultFontHelperMixin", ModIds.THE_VAULT),
             Map.entry("VaultHudBarArtMixin", ModIds.THE_VAULT),
             Map.entry("VaultHudEntriesBatchingMixin", ModIds.THE_VAULT),
+            Map.entry("VaultHudGuiFlushMixin", ModIds.THE_VAULT),
+            Map.entry("VaultHudScissorFlushMixin", ModIds.THE_VAULT),
+            Map.entry("VaultHudScreenDrawFlushMixin", ModIds.THE_VAULT),
             Map.entry("VaultHudWornGearMixin", ModIds.THE_VAULT),
             Map.entry("VaultPotionChargesMixin", ModIds.THE_VAULT),
             Map.entry("VaultTextUtilMixin", ModIds.THE_VAULT),
@@ -147,6 +149,7 @@ public final class VaultRenderOptimizationMixinPlugin implements IMixinConfigPlu
             Map.entry("VaultLootBeamsLazyTooltipMixin", ModIds.VAULT_LOOT_BEAMS)
     );
 
+    private static volatile Boolean gpuMixinsAllowed;
     private LoadingModList loadingModList;
     private boolean physicalClient;
     private boolean modDiscoveryFailed;
@@ -333,6 +336,10 @@ public final class VaultRenderOptimizationMixinPlugin implements IMixinConfigPlu
                 ? "exact cached block collision; vanilla response retained"
                 : "unknown mod discovery or Particle Core/Flerovium ownership");
 
+        gpuMixinsAllowed = physicalClient && !modDiscoveryFailed
+                && !resourceExists("net.optifine.Config")
+                && !resourceExists("optifine.OptiFineTransformationService");
+
         BootstrapRenderBackportConfig.capture();
         RenderBackportOwnershipRegistry.initialize(
                 physicalClient,
@@ -369,6 +376,11 @@ public final class VaultRenderOptimizationMixinPlugin implements IMixinConfigPlu
         return null;
     }
 
+    public static boolean gpuMixinsAllowed() {
+        Boolean allowed = gpuMixinsAllowed;
+        return allowed == null || allowed;
+    }
+
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
         // Scene safety/animation hooks are independent of all optimization and compatibility gates.
@@ -390,7 +402,7 @@ public final class VaultRenderOptimizationMixinPlugin implements IMixinConfigPlu
             return physicalClient && !modDiscoveryFailed && sophisticatedStorageCompatible;
         }
         if (mixinClassName.contains(".chunk.terrain.")) {
-            return physicalClient && !modDiscoveryFailed && embeddiumLoaded;
+            return physicalClient && !modDiscoveryFailed && chunkUpdateBackend == ChunkUpdateBackend.EMBEDDIUM;
         }
         if (mixinClassName.endsWith(".chunk.EmbeddiumAdaptiveBudgetMixin")
                 || mixinClassName.endsWith(".chunk.EmbeddiumBudgetBuilderMixin")) return adaptiveBudgetCompatible;
@@ -426,6 +438,20 @@ public final class VaultRenderOptimizationMixinPlugin implements IMixinConfigPlu
         }
         if (mixinClassName.endsWith("." + VaultInventoryHudHelperTarget.TEN_ARG_MIXIN)) {
             return vaultInventoryHudHelperTarget == VaultInventoryHudHelperTarget.Target.TEN_ARG;
+        }
+        if (mixinClassName.endsWith(".vault.VaultHudScreenDrawFlushMixin")) {
+            return physicalClient && !modDiscoveryFailed && isModLoaded(ModIds.THE_VAULT)
+                    && resourceExists("iskallia.vault.client.gui.helper.ScreenDrawHelper");
+        }
+        if (mixinClassName.endsWith(".vault.VaultHudGuiFlushMixin")
+                || mixinClassName.endsWith(".vault.VaultHudScissorFlushMixin")) {
+            return physicalClient && !modDiscoveryFailed && isModLoaded(ModIds.THE_VAULT);
+        }
+        if (mixinClassName.endsWith(".FlywheelBackendOverrideMixin")
+                || mixinClassName.endsWith(".FlywheelGpuInstancerBufferMixin")) {
+            return physicalClient && !modDiscoveryFailed && isModLoaded(ModIds.FLYWHEEL)
+                    && resourceExists("com.jozufozu.flywheel.config.BackendType")
+                    && resourceExists("com.jozufozu.flywheel.backend.gl.buffer.MappedGlBuffer");
         }
         if (mixinClassName.endsWith(".chunk.RubidiumDeferredChunkUpdatesMixin")) {
             return chunkUpdateBackend == ChunkUpdateBackend.RUBIDIUM;

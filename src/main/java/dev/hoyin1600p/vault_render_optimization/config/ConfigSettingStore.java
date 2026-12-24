@@ -11,14 +11,34 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.BiConsumer;
+import java.util.function.Function;
 import net.minecraftforge.common.ForgeConfigSpec;
 
 /**
  * Reads, defaults and writes catalog settings. Writing goes through the Forge spec values (or the
- * ImmediatelyFast JSON), saves once, re-bakes every live field the same way a config reload does,
- * and then runs the existing setters whose side effects (cache clears, renderer reloads) matter.
+ * ImmediatelyFast JSON), checks write results, verifies TOML values against concurrent watcher
+ * reloads, re-bakes every live field, and then runs the existing setters whose side effects (cache
+ * clears, renderer reloads) matter.
  */
 public final class ConfigSettingStore {
+    private static final int MAX_REAPPLY_ATTEMPTS = 2;
+
+    public record SaveResult(
+            boolean success,
+            List<Setting> restartRequired,
+            List<Setting> failedSettings,
+            String error
+    ) {
+        public static SaveResult ok(List<Setting> restartRequired) {
+            return new SaveResult(true, List.copyOf(restartRequired), List.of(), null);
+        }
+
+        public static SaveResult failed(List<Setting> failedSettings, String error) {
+            return new SaveResult(false, List.of(), List.copyOf(failedSettings), error);
+        }
+    }
+
     private ConfigSettingStore() {
     }
 
@@ -85,6 +105,14 @@ public final class ConfigSettingStore {
      * a restart (or rejoin) before they take effect.
      */
     public static List<Setting> apply(Map<Setting, Object> requested) {
+        return applyWithResult(requested).restartRequired();
+    }
+
+    /**
+     * Writes the requested values, checks JSON and TOML write outcomes, verifies and reapplies any
+     * TOML value overwritten by a concurrent watcher reload, and returns a structured result.
+     */
+    public static SaveResult applyWithResult(Map<Setting, Object> requested) {
         Map<Setting, Object> current = currentValues();
         Map<Setting, Object> changed = new LinkedHashMap<>();
         requested.forEach((setting, value) -> {
@@ -93,41 +121,133 @@ public final class ConfigSettingStore {
             }
         });
         if (changed.isEmpty()) {
-            return List.of();
+            return SaveResult.ok(List.of());
         }
 
-        VroImmediatelyFastConfig json = null;
-        boolean tomlChanged = false;
+        Map<Setting, Object> jsonChanged = new LinkedHashMap<>();
+        Map<Setting, Object> tomlChanged = new LinkedHashMap<>();
         for (Map.Entry<Setting, Object> entry : changed.entrySet()) {
-            Setting setting = entry.getKey();
-            if (setting.storage() == Storage.IMMEDIATELY_FAST_JSON) {
-                if (json == null) {
-                    json = VroImmediatelyFast.readConfigFile();
-                }
-                writeJsonField(json, setting, (Boolean) entry.getValue());
+            if (entry.getKey().storage() == Storage.IMMEDIATELY_FAST_JSON) {
+                jsonChanged.put(entry.getKey(), entry.getValue());
             } else {
-                setConfigValue(setting, entry.getValue());
-                tomlChanged = true;
+                tomlChanged.put(entry.getKey(), entry.getValue());
             }
         }
-        if (json != null) {
-            VroImmediatelyFast.writeConfigFile(json);
+
+        List<Setting> failed = new ArrayList<>();
+        StringBuilder errorBuilder = new StringBuilder();
+
+        if (!jsonChanged.isEmpty()) {
+            VroImmediatelyFastConfig json = VroImmediatelyFast.readConfigFile();
+            jsonChanged.forEach((setting, value) -> writeJsonField(json, setting, (Boolean) value));
+            if (!VroImmediatelyFast.writeConfigFile(json)) {
+                failed.addAll(jsonChanged.keySet());
+                appendError(errorBuilder, "Could not write " + VroImmediatelyFast.CONFIG_FILE);
+            }
         }
-        if (tomlChanged) {
-            ClientOptimizationConfig.SPEC.save();
-            ClientOptimizationConfig.applySavedValues();
-            // After the bake, so side effects such as a Create renderer reload see the new values.
-            changed.forEach((setting, value) -> {
-                if (setting.liveSetter() != null) {
-                    setting.liveSetter().accept(value);
+
+        Map<Setting, Object> tomlPrevious = new LinkedHashMap<>();
+        if (!tomlChanged.isEmpty()) {
+            tomlChanged.keySet().forEach(setting -> tomlPrevious.put(setting, current.get(setting)));
+            try {
+                tomlChanged.forEach(ConfigSettingStore::setConfigValue);
+                ClientOptimizationConfig.SPEC.save();
+                List<Setting> mismatched = verifyAndReapply(
+                        tomlChanged,
+                        setting -> configValue(setting).get(),
+                        ConfigSettingStore::setConfigValue,
+                        ClientOptimizationConfig.SPEC::save,
+                        MAX_REAPPLY_ATTEMPTS
+                );
+                if (!mismatched.isEmpty()) {
+                    failed.addAll(mismatched);
+                    appendError(errorBuilder,
+                            "A concurrent config reload reverted " + mismatched.size() + " setting(s).");
+                }
+            } catch (RuntimeException failure) {
+                VaultRenderOptimization.LOGGER.error("Failed to save client configuration TOML", failure);
+                // Restore previous in-memory values so retrying the same draft re-attempts persistence.
+                tomlPrevious.forEach((setting, prev) -> {
+                    if (prev != null) {
+                        try {
+                            setConfigValue(setting, prev);
+                        } catch (RuntimeException ignored) {
+                        }
+                    }
+                });
+                failed.addAll(tomlChanged.keySet());
+                String detail = failure.getMessage();
+                appendError(errorBuilder, detail == null || detail.isBlank()
+                        ? failure.getClass().getSimpleName()
+                        : detail);
+            }
+            try {
+                ClientOptimizationConfig.applySavedValues();
+            } catch (RuntimeException failure) {
+                VaultRenderOptimization.LOGGER.error("Failed to re-bake client configuration values", failure);
+            }
+            // After the bake, so side effects such as a Create renderer reload see the persisted values.
+            tomlChanged.forEach((setting, value) -> {
+                if (!failed.contains(setting) && setting.liveSetter() != null) {
+                    try {
+                        setting.liveSetter().accept(value);
+                    } catch (RuntimeException failure) {
+                        VaultRenderOptimization.LOGGER.error("Failed to apply live setting {}", setting.id(), failure);
+                        failed.add(setting);
+                        String detail = failure.getMessage();
+                        appendError(errorBuilder, setting.id() + ": " + (detail == null || detail.isBlank()
+                                ? failure.getClass().getSimpleName()
+                                : detail));
+                    }
                 }
             });
+        }
+
+        if (!failed.isEmpty()) {
+            VaultRenderOptimization.LOGGER.warn(
+                    "Settings screen failed to save {} of {} changed setting(s): {}",
+                    failed.size(), changed.size(), errorBuilder);
+            return SaveResult.failed(failed, errorBuilder.toString());
         }
 
         List<Setting> restart = new ArrayList<>();
         changed.keySet().stream().filter(Setting::restartRequired).forEach(restart::add);
         VaultRenderOptimization.LOGGER.info("Settings screen saved {} changed setting(s)", changed.size());
-        return restart;
+        return SaveResult.ok(restart);
+    }
+
+    /** Re-reads expected values after a save and reapplies any mismatch caused by a watcher race. */
+    static <K> List<K> verifyAndReapply(
+            Map<K, Object> expected,
+            Function<K, Object> reader,
+            BiConsumer<K, Object> writer,
+            Runnable saver,
+            int maxRetries
+    ) {
+        List<K> mismatched = new ArrayList<>();
+        for (int attempt = 0; attempt <= maxRetries; attempt++) {
+            mismatched.clear();
+            for (Map.Entry<K, Object> entry : expected.entrySet()) {
+                if (!Objects.equals(reader.apply(entry.getKey()), entry.getValue())) {
+                    mismatched.add(entry.getKey());
+                }
+            }
+            if (mismatched.isEmpty() || attempt == maxRetries) {
+                break;
+            }
+            for (K key : mismatched) {
+                writer.accept(key, expected.get(key));
+            }
+            saver.run();
+        }
+        return List.copyOf(mismatched);
+    }
+
+    private static void appendError(StringBuilder target, String message) {
+        if (target.length() > 0) {
+            target.append(' ');
+        }
+        target.append(message);
     }
 
     private static ForgeConfigSpec.ValueSpec valueSpec(Setting setting) {

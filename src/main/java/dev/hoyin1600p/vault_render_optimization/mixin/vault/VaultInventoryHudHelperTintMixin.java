@@ -36,6 +36,10 @@ public abstract class VaultInventoryHudHelperTintMixin {
             float alpha, String countOverride, boolean grayscale, float grayscaleBrightness, int tintRgb,
             CallbackInfo ci) {
         VaultHudBatchingHelper.beginScaledItem();
+        if (VaultHudBatchingHelper.isActive()
+                && !VaultHudBatchingHelper.canBatchScaledItem(stack, grayscale, alpha, tintRgb)) {
+            VaultHudBatchingHelper.flushPending();
+        }
     }
 
     @Inject(method = RENDER_SCALED_GUI_ITEM, at = @At("RETURN"), require = 0)
@@ -59,7 +63,7 @@ public abstract class VaultInventoryHudHelperTintMixin {
             AbstractTexture texture, boolean blur, boolean mipmap,
             PoseStack poseStack, ItemStack stack, int x, int y, boolean drawDecorations,
             float alpha, String countOverride, boolean grayscale, float grayscaleBrightness, int tintRgb) {
-        if (VaultHudBatchingHelper.canBatchScaledItem(grayscale, alpha, tintRgb)) {
+        if (VaultHudBatchingHelper.canBatchScaledItem(stack, grayscale, alpha, tintRgb)) {
             return;
         }
         texture.setFilter(blur, mipmap);
@@ -77,7 +81,7 @@ public abstract class VaultInventoryHudHelperTintMixin {
     private static void vro$skipPerItemFlatLighting(
             PoseStack poseStack, ItemStack stack, int x, int y, boolean drawDecorations,
             float alpha, String countOverride, boolean grayscale, float grayscaleBrightness, int tintRgb) {
-        if (VaultHudBatchingHelper.canBatchScaledItem(grayscale, alpha, tintRgb)) {
+        if (VaultHudBatchingHelper.canBatchScaledItem(stack, grayscale, alpha, tintRgb)) {
             return;
         }
         Lighting.setupForFlatItems();
@@ -95,7 +99,7 @@ public abstract class VaultInventoryHudHelperTintMixin {
     private static void vro$skipPerItem3DLighting(
             PoseStack poseStack, ItemStack stack, int x, int y, boolean drawDecorations,
             float alpha, String countOverride, boolean grayscale, float grayscaleBrightness, int tintRgb) {
-        if (VaultHudBatchingHelper.canBatchScaledItem(grayscale, alpha, tintRgb)) {
+        if (VaultHudBatchingHelper.canBatchScaledItem(stack, grayscale, alpha, tintRgb)) {
             return;
         }
         Lighting.setupFor3DItems();
@@ -130,7 +134,7 @@ public abstract class VaultInventoryHudHelperTintMixin {
             boolean grayscale,
             float grayscaleBrightness,
             int tintRgb) {
-        if (VaultHudBatchingHelper.canBatchScaledItem(grayscale, alpha, tintRgb)) {
+        if (VaultHudBatchingHelper.canBatchScaledItem(renderStack, grayscale, alpha, tintRgb)) {
             matrices.last().pose().load(RenderSystem.getModelViewMatrix());
             MultiBufferSource target = VaultHudBatchingHelper.itemBatch(model.usesBlockLight());
             itemRenderer.render(renderStack, transformType, leftHand, matrices, target,

@@ -11,6 +11,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.BlockAndTintGetter;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.material.FlowingFluid;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraftforge.registries.ForgeRegistryEntry;
 import net.minecraftforge.registries.IRegistryDelegate;
@@ -50,6 +51,18 @@ public abstract class CCLCompatMixin {
 
         Fluid fluid = state.getFluidState().getType();
         ICCBlockRenderer fluidRenderer = customFluidRenderers.get(((ForgeRegistryEntry<Fluid>) fluid).delegate);
+        if (fluidRenderer == null && fluid instanceof FlowingFluid flowing) {
+            Fluid source = flowing.getSource();
+            if (source != null && source != fluid) {
+                fluidRenderer = customFluidRenderers.get(((ForgeRegistryEntry<Fluid>) source).delegate);
+            }
+            if (fluidRenderer == null) {
+                Fluid flowingVariant = flowing.getFlowing();
+                if (flowingVariant != null && flowingVariant != fluid && flowingVariant != source) {
+                    fluidRenderer = customFluidRenderers.get(((ForgeRegistryEntry<Fluid>) flowingVariant).delegate);
+                }
+            }
+        }
         addWhenHandled(result, fluidRenderer, world, pos, state);
 
         callback.cancel();

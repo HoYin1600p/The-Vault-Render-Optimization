@@ -5,6 +5,7 @@ import dev.hoyin1600p.vault_render_optimization.client.entitygpu.OculusShaderPac
 import dev.hoyin1600p.vault_render_optimization.client.staticvbo.StaticArmorVboRenderer;
 import dev.hoyin1600p.vault_render_optimization.client.staticvbo.StaticVboRegistry;
 import dev.hoyin1600p.vault_render_optimization.config.ClientOptimizationConfig;
+import dev.hoyin1600p.vault_render_optimization.mixin.VaultRenderOptimizationMixinPlugin;
 import dev.hoyin1600p.vault_render_optimization.util.ConfigKeys;
 import java.util.ArrayList;
 import java.util.List;
@@ -66,6 +67,13 @@ public final class GpuBenchmarkToggles {
             public void applySession(boolean enabled) { toggle.applySession(enabled); }
             public boolean available() { return toggle.available(); }
             public String unavailableReason() { return toggle.unavailableReason(); }
+            public String runtimeUnavailableReason() {
+                for (BenchmarkToggle parent : on) {
+                    String reason = parent.runtimeUnavailableReason();
+                    if (!reason.isEmpty()) return reason;
+                }
+                return toggle.runtimeUnavailableReason();
+            }
             public void beginMeasure() {
                 List<BenchmarkToggle> dependencies = new ArrayList<>(on);
                 dependencies.addAll(off);
@@ -92,11 +100,22 @@ public final class GpuBenchmarkToggles {
             public boolean available() { return unavailableReason().isEmpty(); }
             public String unavailableReason() {
                 if (!ClientOptimizationConfig.optimizationsEnabled()) return "Compare Mode is enabled";
+                if (!VaultRenderOptimizationMixinPlugin.gpuMixinsAllowed()) {
+                    return "GPU mixins are disabled (OptiFine or discovery failure)";
+                }
                 GpuEntityModels.State state = GpuEntityModels.state();
                 if (state != GpuEntityModels.State.ACTIVE && state != GpuEntityModels.State.UNINITIALIZED) {
                     return "GPU entity path is " + state;
                 }
                 return "";
+            }
+            public String runtimeUnavailableReason() {
+                GpuEntityModels.State state = GpuEntityModels.state();
+                if (state == GpuEntityModels.State.ACTIVE) return "";
+                if (state == GpuEntityModels.State.UNINITIALIZED) {
+                    return "GPU entity path did not activate during warmup";
+                }
+                return "GPU entity path is " + state;
             }
         };
     }
@@ -112,8 +131,14 @@ public final class GpuBenchmarkToggles {
             public boolean available() { return unavailableReason().isEmpty(); }
             public String unavailableReason() {
                 if (!ClientOptimizationConfig.optimizationsEnabled()) return "Compare Mode is enabled";
+                if (!VaultRenderOptimizationMixinPlugin.gpuMixinsAllowed()) {
+                    return "GPU mixins are disabled (OptiFine or discovery failure)";
+                }
                 if (!ready.getAsBoolean()) return unavailableMessage;
                 return "";
+            }
+            public String runtimeUnavailableReason() {
+                return ready.getAsBoolean() ? "" : unavailableMessage;
             }
         };
     }

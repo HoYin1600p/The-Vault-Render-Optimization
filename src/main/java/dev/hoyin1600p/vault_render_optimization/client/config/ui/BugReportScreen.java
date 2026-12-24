@@ -25,6 +25,8 @@ import net.minecraft.util.Mth;
 public final class BugReportScreen extends Screen {
     private static final int LINE_HEIGHT = 10;
     private static final int SCROLLBAR_WIDTH = 7;
+    private static final int MAX_PREVIEW_CHARS = 128 * 1024;
+    private static final int MAX_PREVIEW_LINES = 4000;
 
     private final Screen parent;
     private final BugReportCollector.Collected collected;
@@ -91,7 +93,13 @@ public final class BugReportScreen extends Screen {
         if (collected.crash().isPresent()) {
             BugReportCollector.CrashFile crash = collected.crash().get();
             heading(new TranslatableComponent("vro.bugreport.crash_heading", crash.fileName()), wrapWidth);
-            text(crash.text(), wrapWidth);
+            String preview = crash.text();
+            if (preview.length() > MAX_PREVIEW_CHARS) {
+                preview = preview.substring(0, MAX_PREVIEW_CHARS)
+                        + "\n\n[Preview truncated at " + (MAX_PREVIEW_CHARS / 1024)
+                        + " KiB; full scrubbed report is copied when you click Copy.]";
+            }
+            text(preview, wrapWidth);
         } else {
             heading(new TranslatableComponent("vro.bugreport.no_crash"), wrapWidth);
         }
@@ -136,11 +144,21 @@ public final class BugReportScreen extends Screen {
 
     private void text(String text, int wrapWidth) {
         for (String raw : text.split("\\R", -1)) {
+            if (lines.size() >= MAX_PREVIEW_LINES) {
+                lines.add(new Line(new TextComponent("[Preview truncated at " + MAX_PREVIEW_LINES + " lines.]")
+                        .getVisualOrderText(), true));
+                return;
+            }
             if (raw.isEmpty()) {
                 lines.add(new Line(FormattedCharSequence.EMPTY, false));
                 continue;
             }
             for (FormattedCharSequence line : font.split(new TextComponent(raw), wrapWidth)) {
+                if (lines.size() >= MAX_PREVIEW_LINES) {
+                    lines.add(new Line(new TextComponent("[Preview truncated at " + MAX_PREVIEW_LINES + " lines.]")
+                            .getVisualOrderText(), true));
+                    return;
+                }
                 lines.add(new Line(line, false));
             }
         }
@@ -272,10 +290,15 @@ public final class BugReportScreen extends Screen {
             int sh = Math.max(0, (int) Math.ceil((viewH - 4) * scale));
             RenderSystem.enableScissor(sx, sy, sw, sh);
             try {
-                int y = viewY + 6 - (int) Math.round(scroll);
+                int scrollPx = (int) Math.round(scroll);
                 int topLimit = viewY - LINE_HEIGHT;
                 int bottomLimit = viewY + viewH;
-                for (Line line : lines) {
+                int firstIndex = Math.max(0, (scrollPx - 6 - LINE_HEIGHT) / LINE_HEIGHT);
+                int visibleCount = (viewH / LINE_HEIGHT) + 4;
+                int lastIndex = Math.min(lines.size(), firstIndex + visibleCount);
+                for (int i = firstIndex; i < lastIndex; i++) {
+                    Line line = lines.get(i);
+                    int y = viewY + 6 + i * LINE_HEIGHT - scrollPx;
                     if (y >= topLimit && y <= bottomLimit) {
                         int color = line.heading() ? p.sectionAccentRgb() : p.labelRgb();
                         if (p.light()) {
@@ -284,7 +307,6 @@ public final class BugReportScreen extends Screen {
                             font.drawShadow(pose, line.text(), viewX + 7, y, color);
                         }
                     }
-                    y += LINE_HEIGHT;
                 }
             } finally {
                 RenderSystem.disableScissor();

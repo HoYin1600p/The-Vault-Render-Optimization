@@ -10,6 +10,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.state.BlockState;
 import net.p3pp3rf1y.sophisticatedstorage.block.LimitedBarrelBlockEntity;
 import net.p3pp3rf1y.sophisticatedstorage.block.VerticalFacing;
+import net.p3pp3rf1y.sophisticatedstorage.client.render.LimitedBarrelRenderer;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
@@ -109,7 +110,10 @@ public abstract class LimitedBarrelRendererMixin {
         }
         if (ClientOptimizationConfig.optimizationsEnabled()
                 && ClientOptimizationConfig.sophisticatedStorageFillFastPath) {
-            LimitedBarrelFillRenderer.render(barrel, poseStack, bufferSource, packedLight, packedOverlay);
+            boolean holdsToggleTool = ((LimitedBarrelRenderer) (Object) this).holdsToolInToggleFillLevelDisplay();
+            LimitedBarrelFillRenderer.render(
+                    barrel, poseStack, bufferSource, packedLight, packedOverlay, holdsToggleTool
+            );
             ci.cancel();
         }
     }

@@ -10,9 +10,10 @@ final class BenchmarkDisplaySettings implements AutoCloseable {
     }
 
     private final Options options;
-    private final boolean vsync;
-    private final int optionLimit;
-    private final int windowLimit;
+    private boolean vsync;
+    private int optionLimit;
+    private int windowLimit;
+    private boolean suspended;
     private boolean closed;
 
     BenchmarkDisplaySettings(Options options) {
@@ -32,10 +33,41 @@ final class BenchmarkDisplaySettings implements AutoCloseable {
         }
     }
 
+    /** Restores player options while paused so opening Options never saves benchmark overrides. */
+    void suspend() {
+        if (!closed && !suspended) {
+            suspended = true;
+            options.apply(vsync, optionLimit, windowLimit);
+        }
+    }
+
+    /** Re-captures current options (preserving player edits made while paused) and reapplies overrides. */
+    void resume() {
+        if (!closed && suspended) {
+            vsync = options.vsync();
+            optionLimit = options.optionLimit();
+            windowLimit = options.windowLimit();
+            suspended = false;
+            try {
+                options.apply(false, 260, 260);
+            } catch (RuntimeException | Error failure) {
+                suspended = true;
+                try {
+                    options.apply(vsync, optionLimit, windowLimit);
+                } catch (RuntimeException | Error restoreFailure) {
+                    failure.addSuppressed(restoreFailure);
+                }
+                throw failure;
+            }
+        }
+    }
+
     public void close() {
         if (!closed) {
             closed = true;
-            options.apply(vsync, optionLimit, windowLimit);
+            if (!suspended) {
+                options.apply(vsync, optionLimit, windowLimit);
+            }
         }
     }
 }

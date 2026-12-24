@@ -11,6 +11,7 @@ import dev.hoyin1600p.vault_render_optimization.client.chunk.budget.BudgetResult
 import dev.hoyin1600p.vault_render_optimization.client.chunk.budget.BudgetedDrain;
 import dev.hoyin1600p.vault_render_optimization.client.chunk.budget.TerrainLoadingGuard;
 import dev.hoyin1600p.vault_render_optimization.client.chunk.budget.TimedChunkTask;
+import dev.hoyin1600p.vault_render_optimization.client.chunk.terrain.OculusShadowBridge;
 import it.unimi.dsi.fastutil.PriorityQueue;
 import java.util.Map;
 import me.jellysquid.mods.sodium.client.gl.device.RenderDevice;
@@ -52,6 +53,9 @@ public abstract class EmbeddiumAdaptiveBudgetMixin {
 
     @Inject(method = "updateChunks", at = @At("HEAD"), require = 1)
     private void vro$beginBudget(CallbackInfo ci) {
+        if (OculusShadowBridge.areShadowsRendering()) {
+            return;
+        }
         boolean enabled = AdaptiveBudgetState.enabled() && ChunkUpdateState.defer(alwaysDeferChunkUpdates);
         if (!enabled) {
             if (vro$budget != null) vro$budget.close();
