@@ -13,7 +13,8 @@
     "MixinProgramSource",
     "MixinProgramDirectives",
     "AccessorExtendedShader",
-    "MixinShadowRenderer"
+    "MixinShadowRenderer",
+    "MixinUniformMat3Guard"
   ],
   "injectors": {
     "defaultRequire": 1

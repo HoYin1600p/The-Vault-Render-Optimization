@@ -16,10 +16,11 @@
     "2.0.3": "[CRITICAL] Restores Vault HUD item batching on Vault Hunters 3.22.2 / Remastered 4.0.2 (with custom tint support)",
     "2.1.0": "[CRITICAL] Native Vault-styled settings UI (no Cloth Config), Vault Options update badges, and Forge Vault version checks",
     "2.1.1": "[CRITICAL] Fixes Embeddium chunk rendering crash on LWJGL 3.2.3+ / 3.3.1+",
-    "2.2.0": "[CRITICAL] Fixes invisible terrain faces on region batch resize, vanilla-Forge unload crash, mob pushback, static VBO leaks, Vault HUD overlay/potion rendering, and Create/Flywheel/Oculus stability"
+    "2.2.0": "[CRITICAL] Fixes invisible terrain faces on region batch resize, vanilla-Forge unload crash, mob pushback, static VBO leaks, Vault HUD overlay/potion rendering, and Create/Flywheel/Oculus stability",
+    "2.2.1": "[CRITICAL] Fixes Oculus 1.6.4 mat3 buffer overflow crash with shaders like Complementary_meets_VH (LOW/MEDIUM/HIGH/POTATO) plus exact Flywheel normal and inverse matrix uploads"
   },
   "promos": {
-    "1.18.2-latest": "2.2.0",
-    "1.18.2-recommended": "2.2.0"
+    "1.18.2-latest": "2.2.1",
+    "1.18.2-recommended": "2.2.1"
   }
 }

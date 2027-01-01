@@ -5,6 +5,16 @@ All notable changes to The Vault Render Optimization are recorded here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.1] - 2027-01-01
+
+Critical hotfix resolving an `IndexOutOfBoundsException` crash in Oculus `1.6.4` when Flywheel shader compatibility runs with shaderpacks whose vertex shaders retain `gl_NormalMatrix` while stripping `gl_ModelViewMatrix` (for example `Complementary_meets_VH.zip` on `POTATO`, `LOW`, `MEDIUM`, or `HIGH`), plus exact normal and inverse matrix uploads in the Flywheel shader wrapper.
+See [2.2.1 release notes](docs/releases/2.2.1.md) for full details.
+
+### Fixed
+
+- **Oculus `1.6.4` `mat3` uniform overflow crash (`UniformMat3Guard`, `MixinUniformMat3Guard`):** After Flywheel shader patching replaces `ftransform()`, shader profiles without `PARALLAX`, `SELF_SHADOW`, `WORLD_CURVATURE`, `NOISY_TEXTURES`, or `GENERATED_NORMALS` optimize out `iris_ModelViewMat` while keeping `iris_NormalMat` (`UT_MAT3`, 9 floats). Oculus `1.6.4`'s `ExtendedShader.apply()` fallback then passes `Matrix4f.identity` (16 floats) into the 9-float buffer and crashes with `IndexOutOfBoundsException`. A targeted `HEAD` guard on `Uniform.set(Matrix4f)` converts writes targeting valid `UT_MAT3` buffers (`limit >= 9`, `capacity < 16`) into `Matrix3f` writes, and ignores `UT_MAT4`, `UT_MAT2`, and malformed or undersized buffers so vanilla behavior applies.
+- **Exact Flywheel normal and inverse matrix computation (`NormalMatrixCache`, `InverseMatrix4fCache`, `IrisFlwCompatShaderWarp`):** Replaced Minecraft `1.18.2`'s buggy `Matrix4f.invert()` usage (which multiplies the adjugate by `det` instead of `1 / det`) with double-precision 3x3 cofactor inverse-transpose calculation for `iris_NormalMat` and double-precision 4x4 cofactor/determinant inversion (`computeCofactorsAndDet`) for `iris_ProjMatInverse` and `iris_ModelViewMatInverse` (using row-scale-relative singularity checks over the linear 3x3 block for affine transforms so orthographic shadow projections, large translations, and small scales remain accurate, with identity fallback for singular or non-finite outputs; `NormalMatrixCache` inspects only the linear 3x3 block), re-uploading inverse uniforms after `shader.apply()` when the corresponding forward matrix uniform was stripped by GLSL.
+
 ## [2.2.0] - 2026-12-24
 
 Critical stability release fixing brief invisible terrain faces during Embeddium region draw-batch resizing, Vault HUD overlay/scissor flush ordering and dynamic Vault Potion rendering, static VBO native memory leaks, vanilla/Forge unload crashes, player mob pushback, and Create/Flywheel/Oculus/compat edge cases, alongside settings UI, GPU benchmark, and diagnostics polish.
